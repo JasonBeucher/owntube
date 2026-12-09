@@ -18,7 +18,7 @@
       "!apps/tv/android",
       "!apps/tv/ios",
       "!apps/tv/.expo",
-      "!.impeccable"
+      "!**/.impeccable"
     ]
   },
   "formatter": {

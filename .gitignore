@@ -67,6 +67,8 @@ apps/web/data/*.db-*
 
 # recommendation debug NDJSON (OWNTUBE_DEBUG_RECOMMENDATIONS)
 /logs/
+# Recommendation debug logs: viewing history, personal data (never commit)
+apps/web/logs/
 
 # playwright
 /apps/web/test-results/
