@@ -166,6 +166,57 @@ describe("historyRouter", () => {
     sqlite.close();
   });
 
+  it("keeps the resume position when a later watch reports none", async () => {
+    const { db, sqlite } = createTestDb();
+    const now = Math.floor(Date.now() / 1000);
+    const user = db
+      .insert(users)
+      .values({
+        email: "history-carry@example.com",
+        passwordHash: "x",
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning({ id: users.id })
+      .get();
+
+    // A TV watch two hours ago, outside the 30-minute merge window.
+    const tvWatch = db
+      .insert(watchHistory)
+      .values({
+        userId: user.id,
+        videoId: "dQw4w9WgXcQ",
+        channelId: "UC1",
+        startedAt: now - 2 * 60 * 60,
+        durationWatched: 300,
+        positionSeconds: 300,
+        videoDurationSeconds: 600,
+        completed: 0,
+        isDeleted: 0,
+        isShort: 0,
+        createdAt: now - 2 * 60 * 60,
+      })
+      .returning({ id: watchHistory.id })
+      .get();
+
+    const caller = appRouter.createCaller({ db, userId: user.id });
+    // The web tracker reports dwell time but no playback offset.
+    const webWatch = await caller.history.upsertEvent({
+      videoId: "dQw4w9WgXcQ",
+      channelId: "UC1",
+      durationWatched: 5,
+      videoDurationSeconds: 600,
+    });
+    expect(webWatch.updated).toBe(false);
+    expect(webWatch.id).not.toBe(tvWatch.id);
+
+    const [resume] = await caller.history.resumePositions({
+      videoIds: ["dQw4w9WgXcQ"],
+    });
+    expect(resume?.positionSeconds).toBe(300);
+    sqlite.close();
+  });
+
   it("returns the newest resume position per video for a batch of ids", async () => {
     const { db, sqlite } = createTestDb();
     const now = Math.floor(Date.now() / 1000);

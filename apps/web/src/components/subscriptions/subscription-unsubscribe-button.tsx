@@ -8,7 +8,7 @@ type Props = {
   channelId: string;
 };
 
-export function SubscriptionUnfollowButton({ channelId }: Props) {
+export function SubscriptionUnsubscribeButton({ channelId }: Props) {
   const router = useRouter();
   const utils = trpc.useUtils();
   const remove = trpc.subscriptions.remove.useMutation({
@@ -31,7 +31,7 @@ export function SubscriptionUnfollowButton({ channelId }: Props) {
         remove.mutate({ channelId });
       }}
     >
-      Unfollow
+      Unsubscribe
     </Button>
   );
 }

@@ -6,6 +6,7 @@ import { VideoCardDurationBadge } from "@/components/videos/video-card-duration-
 import { VideoCardMarkWatchedButton } from "@/components/videos/video-card-mark-watched-button";
 import { VideoCardThumbnailImg } from "@/components/videos/video-card-thumbnail-img";
 import { VideoCardThumbnailInteractive } from "@/components/videos/video-card-thumbnail-interactive";
+import { formatRecommendationReason } from "@/lib/recommendation-reason";
 import {
   formatPublishedAbsoluteLabel,
   formatPublishedDebugTitle,
@@ -13,6 +14,64 @@ import {
   formatViews,
 } from "@/lib/video-display";
 import type { RecommendationReason } from "@/server/services/proxy.types";
+
+const FRAME_CLASS =
+  "ot-video-card-thumbnail relative w-full overflow-hidden rounded-[var(--radius-card)] bg-[hsl(var(--muted))]";
+const MARK_WATCHED_CLASS =
+  "absolute left-2 top-2 z-20 flex items-center gap-1 opacity-0 transition-opacity duration-200 group-hover:opacity-100 focus-within:opacity-100";
+
+/** "1.2M views · 3 days ago" — the medium line of a wall label. */
+function WorkMediumLine({
+  viewCount,
+  publishedText,
+  publishedAt,
+  className,
+}: {
+  viewCount?: number;
+  publishedText?: string;
+  publishedAt?: number;
+  className: string;
+}) {
+  const viewsLabel = formatViews(viewCount);
+  const publishedLabel = formatPublishedLabel(publishedText, publishedAt);
+  if (!viewsLabel && !publishedLabel) return null;
+  const publishedTitle =
+    formatPublishedDebugTitle(publishedText, publishedAt) ??
+    formatPublishedAbsoluteLabel(publishedAt) ??
+    undefined;
+  return (
+    <p className={className}>
+      {viewsLabel}
+      {viewsLabel && publishedLabel ? (
+        <span className="mx-1.5" aria-hidden>
+          ·
+        </span>
+      ) : null}
+      {publishedLabel ? (
+        <span title={publishedTitle}>{publishedLabel}</span>
+      ) : null}
+    </p>
+  );
+}
+
+function ChannelCredit({
+  channel,
+  channelHref,
+}: {
+  channel: string;
+  channelHref?: string;
+}) {
+  return channelHref ? (
+    <Link
+      href={channelHref}
+      className="hover:underline hover:underline-offset-2"
+    >
+      {channel}
+    </Link>
+  ) : (
+    channel
+  );
+}
 
 type VideoCardProps = {
   href: string;
@@ -22,7 +81,6 @@ type VideoCardProps = {
   channelId?: string;
   channelName?: string;
   channelHref?: string;
-  channelAvatarUrl?: string;
   thumbnailUrl?: string;
   durationSeconds?: number;
   isLive?: boolean;
@@ -32,10 +90,14 @@ type VideoCardProps = {
   publishedText?: string;
   /** Unix seconds when available (preferred for accurate relative display). */
   publishedAt?: number;
-  /** Personalized feed only — surfaced as a "why recommended" line in the menu. */
+  /** Personalized feed only — printed as the label's credit line. */
   recommendationReason?: RecommendationReason;
 };
 
+/**
+ * A work on the wall: 16:9 frame, then its label (title → channel → views ·
+ * date → recommendation reason).
+ */
 export function VideoCard({
   href,
   videoId,
@@ -43,7 +105,6 @@ export function VideoCard({
   channelId,
   channelName,
   channelHref,
-  channelAvatarUrl,
   thumbnailUrl,
   durationSeconds,
   isLive,
@@ -53,22 +114,12 @@ export function VideoCard({
   publishedAt,
   recommendationReason,
 }: VideoCardProps) {
-  const viewsLabel = formatViews(viewCount);
-  const publishedLabel = formatPublishedLabel(publishedText, publishedAt);
-  const publishedAbsoluteLabel = formatPublishedAbsoluteLabel(publishedAt);
-  const publishedDebugTitle = formatPublishedDebugTitle(
-    publishedText,
-    publishedAt,
-  );
   const channel = channelName ?? "Unknown channel";
-
-  const thumbShell =
-    "ot-video-card-thumbnail relative aspect-video w-full overflow-hidden rounded-[var(--radius-card)] bg-[hsl(var(--muted))] shadow-none transition duration-300 group-hover:-translate-y-0.5 group-hover:shadow-[var(--shadow-card-hover)]";
-  const thumbImg =
-    "h-full w-full object-cover transition duration-500 ease-out group-hover:scale-[1.04]";
+  const frameClass = `${FRAME_CLASS} aspect-video`;
+  const imgClass = "h-full w-full object-cover";
 
   return (
-    <article className="ot-video-card group flex flex-col gap-3 text-left text-[hsl(var(--foreground))]">
+    <article className="ot-video-card group flex flex-col gap-3.5 text-left">
       {videoId ? (
         <div className="relative">
           <VideoCardThumbnailInteractive
@@ -79,124 +130,61 @@ export function VideoCard({
             isLive={isLive}
             isUpcoming={isUpcoming}
             disableHoverPreview={isLive === true}
-            thumbClassName={thumbShell}
-            imgClassName={thumbImg}
+            thumbClassName={frameClass}
+            imgClassName={imgClass}
           />
           <VideoCardMarkWatchedButton
             videoId={videoId}
             channelId={channelId}
-            className="absolute left-2 top-2 z-20 flex items-center gap-1 opacity-0 transition-opacity duration-200 group-hover:opacity-100 focus-within:opacity-100"
+            className={MARK_WATCHED_CLASS}
           />
         </div>
       ) : (
         <Link href={href} prefetch={false} className="block">
-          <div className={thumbShell}>
+          <div className={frameClass}>
             {thumbnailUrl ? (
-              <VideoCardThumbnailImg
-                url={thumbnailUrl}
-                videoId={videoId}
-                className={thumbImg}
-              />
+              <VideoCardThumbnailImg url={thumbnailUrl} className={imgClass} />
             ) : null}
-            <div
-              className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/35 opacity-0 transition-opacity duration-200 group-hover:opacity-100"
-              aria-hidden
-            >
-              <svg
-                width="56"
-                height="56"
-                viewBox="0 0 24 24"
-                fill="currentColor"
-                className="scale-90 text-white drop-shadow-lg transition duration-300 group-hover:scale-100"
-              >
-                <title>Play</title>
-                <polygon points="6 4 20 12 6 20 6 4" />
-              </svg>
-            </div>
             <VideoCardDurationBadge
               durationSeconds={durationSeconds}
               isLive={isLive}
               isUpcoming={isUpcoming}
-              className="bottom-2 right-2 px-2 py-0.5 text-[11px]"
-            />
-            <VideoCardMarkWatchedButton
-              videoId={videoId}
-              channelId={channelId}
-              className="absolute left-2 top-2 z-20 flex items-center gap-1 opacity-0 transition-opacity duration-200 group-hover:opacity-100 focus-within:opacity-100"
+              className="bottom-2 right-2 px-1.5 py-0.5 text-xs"
             />
           </div>
         </Link>
       )}
-      <div className="ot-video-card-meta flex items-start gap-3">
-        {channelHref ? (
-          <Link href={channelHref} className="mt-0.5 shrink-0">
-            <ChannelAvatarCircle
-              imageUrl={channelAvatarUrl}
-              label={channel}
-              size="md"
-            />
-          </Link>
-        ) : (
-          <ChannelAvatarCircle
-            imageUrl={channelAvatarUrl}
-            label={channel}
-            size="md"
+      <div className="relative min-w-0 pr-8">
+        <Link href={href} prefetch={false} className="block min-w-0">
+          <h3 className="ot-video-card-title m-0 text-[0.9375rem] font-semibold leading-[1.3]">
+            {title}
+          </h3>
+        </Link>
+        {videoId ? (
+          <VideoCardActionsMenu
+            videoId={videoId}
+            videoTitle={title}
+            channelId={channelId}
+            channelName={channelName}
+            className="absolute -right-1.5 -top-1.5"
           />
-        )}
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <div className="relative min-w-0 pr-8">
-            <Link href={href} prefetch={false} className="block min-w-0">
-              <h2 className="ot-video-card-title m-0 text-[15px] font-semibold leading-snug tracking-tight text-[hsl(var(--foreground))] transition group-hover:text-[hsl(var(--primary))]">
-                {title}
-              </h2>
-            </Link>
-            {videoId ? (
-              <VideoCardActionsMenu
-                videoId={videoId}
-                videoTitle={title}
-                channelId={channelId}
-                channelName={channelName}
-                recommendationReason={recommendationReason}
-                className="absolute -right-1 -top-1"
-              />
-            ) : null}
-          </div>
-          <p className="ot-video-card-byline line-clamp-1 text-[13px] text-[hsl(var(--muted-foreground))]">
-            {channelHref ? (
-              <Link
-                href={channelHref}
-                className="hover:text-[hsl(var(--foreground))] hover:underline"
-              >
-                {channel}
-              </Link>
-            ) : (
-              channel
-            )}
-            {viewsLabel ? (
-              <>
-                <span className="mx-1.5 text-[hsl(var(--muted-foreground))]/60">
-                  ·
-                </span>
-                {viewsLabel}
-              </>
-            ) : null}
-            {publishedLabel ? (
-              <>
-                <span className="mx-1.5 text-[hsl(var(--muted-foreground))]/60">
-                  ·
-                </span>
-                <span
-                  className="tabular-nums"
-                  title={
-                    publishedDebugTitle ?? publishedAbsoluteLabel ?? undefined
-                  }
-                >
-                  {publishedLabel}
-                </span>
-              </>
-            ) : null}
+        ) : null}
+        <p className="mt-1.5 truncate text-sm text-[hsl(var(--foreground))]">
+          <ChannelCredit channel={channel} channelHref={channelHref} />
+        </p>
+        <WorkMediumLine
+          viewCount={viewCount}
+          publishedText={publishedText}
+          publishedAt={publishedAt}
+          className="mt-0.5 truncate text-xs tabular-nums text-[hsl(var(--muted-foreground))]"
+        />
+        {recommendationReason ? (
+          <p className="mt-2.5 flex items-baseline gap-2 text-xs leading-snug text-[hsl(var(--muted-foreground))]">
+            <span className="line-clamp-2">
+              {formatRecommendationReason(recommendationReason)}
+            </span>
           </p>
-        </div>
+        ) : null}
       </div>
     </article>
   );
@@ -209,7 +197,6 @@ type VideoCardShortProps = {
   channelId?: string;
   channelName?: string;
   channelHref?: string;
-  channelAvatarUrl?: string;
   thumbnailUrl?: string;
   durationSeconds?: number;
   isLive?: boolean;
@@ -225,6 +212,7 @@ type VideoCardShortProps = {
   layout?: "default" | "shelf";
 };
 
+/** A vertical work: 9:16 frame with a short label. */
 export function VideoCardShort({
   href,
   videoId,
@@ -243,122 +231,66 @@ export function VideoCardShort({
   showChannelMeta = false,
   layout = "default",
 }: VideoCardShortProps) {
-  const viewsLabel = formatViews(viewCount);
-  const publishedLabel = formatPublishedLabel(publishedText, publishedAt);
-  const publishedAbsoluteLabel = formatPublishedAbsoluteLabel(publishedAt);
-  const publishedDebugTitle = formatPublishedDebugTitle(
-    publishedText,
-    publishedAt,
-  );
   const channel = channelName ?? "Unknown channel";
-
-  const thumbShellClass =
+  const frameWrapClass =
     layout === "shelf"
       ? "relative w-full"
       : "relative mx-auto w-full max-w-[210px]";
-  const titleClass =
-    layout === "shelf"
-      ? "ot-video-card-title m-0 text-sm font-semibold leading-snug tracking-tight transition group-hover:text-[hsl(var(--primary))]"
-      : "ot-video-card-title m-0 text-[13px] font-semibold leading-snug tracking-tight transition group-hover:text-[hsl(var(--primary))]";
 
   return (
-    <article className="ot-video-card ot-video-card--short group flex flex-col gap-2 text-left text-[hsl(var(--foreground))]">
-      <div className={thumbShellClass}>
+    <article className="ot-video-card group flex flex-col gap-3 text-left">
+      <div className={frameWrapClass}>
         <Link href={href} prefetch={false} className="block">
-          <div className="ot-video-card-thumbnail relative aspect-[9/16] w-full overflow-hidden rounded-[var(--radius-card)] bg-[hsl(var(--muted))] shadow-none transition duration-300 group-hover:-translate-y-0.5 group-hover:shadow-[var(--shadow-card-hover)]">
+          <div className={`${FRAME_CLASS} aspect-[9/16]`}>
             {thumbnailUrl ? (
               <VideoCardThumbnailImg
                 url={thumbnailUrl}
                 videoId={videoId}
                 variant="short"
-                className="h-full w-full object-cover object-center transition duration-500 ease-out group-hover:scale-[1.03]"
+                className="h-full w-full object-cover object-center"
               />
             ) : null}
-            <div
-              className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/30 opacity-0 transition-opacity duration-200 group-hover:opacity-100"
-              aria-hidden
-            >
-              <svg
-                width="44"
-                height="44"
-                viewBox="0 0 24 24"
-                fill="currentColor"
-                className="text-white drop-shadow-lg"
-              >
-                <title>Play</title>
-                <polygon points="6 4 20 12 6 20 6 4" />
-              </svg>
-            </div>
             <VideoCardDurationBadge
               durationSeconds={durationSeconds}
               isLive={isLive}
               isUpcoming={isUpcoming}
-              className="bottom-1.5 right-1.5 px-1.5 py-px text-[10px]"
+              className="bottom-1.5 right-1.5 px-1.5 py-px text-[11px]"
             />
           </div>
         </Link>
         <VideoCardMarkWatchedButton
           videoId={videoId}
           channelId={channelId}
-          className="absolute left-1.5 top-1.5 z-20 flex items-center gap-1 opacity-0 transition-opacity duration-200 group-hover:opacity-100 focus-within:opacity-100"
+          className={MARK_WATCHED_CLASS}
         />
       </div>
-      <div className="px-0.5">
-        <div className="relative min-w-0 pr-8">
-          <Link href={href} prefetch={false} className="block min-w-0">
-            <p className={titleClass}>{title}</p>
-          </Link>
-          {videoId ? (
-            <VideoCardActionsMenu
-              videoId={videoId}
-              videoTitle={title}
-              channelId={channelId}
-              channelName={channelName}
-              recommendationReason={recommendationReason}
-              className="absolute -right-1 -top-1"
-            />
-          ) : null}
-          {showChannelMeta ? (
-            <p className="mt-0.5 line-clamp-1 text-[11px] text-[hsl(var(--muted-foreground))]">
-              {channelHref ? (
-                <Link
-                  href={channelHref}
-                  className="hover:text-[hsl(var(--foreground))] hover:underline"
-                >
-                  {channel}
-                </Link>
-              ) : (
-                channel
-              )}
-            </p>
-          ) : null}
-          {viewsLabel || publishedLabel ? (
-            <p
-              className={
-                layout === "shelf"
-                  ? "mt-0.5 line-clamp-1 text-xs text-[hsl(var(--muted-foreground))]"
-                  : "mt-0.5 line-clamp-1 text-[11px] text-[hsl(var(--muted-foreground))]"
-              }
-            >
-              {viewsLabel}
-              {viewsLabel && publishedLabel ? (
-                <span className="mx-1 text-[hsl(var(--muted-foreground))]/60">
-                  ·
-                </span>
-              ) : null}
-              {publishedLabel ? (
-                <span
-                  className="tabular-nums"
-                  title={
-                    publishedDebugTitle ?? publishedAbsoluteLabel ?? undefined
-                  }
-                >
-                  {publishedLabel}
-                </span>
-              ) : null}
-            </p>
-          ) : null}
-        </div>
+      <div className="relative min-w-0 pr-7">
+        <Link href={href} prefetch={false} className="block min-w-0">
+          <p className="ot-video-card-title m-0 text-sm font-semibold leading-[1.3]">
+            {title}
+          </p>
+        </Link>
+        {videoId ? (
+          <VideoCardActionsMenu
+            videoId={videoId}
+            videoTitle={title}
+            channelId={channelId}
+            channelName={channelName}
+            recommendationReason={recommendationReason}
+            className="absolute -right-2 -top-1.5"
+          />
+        ) : null}
+        {showChannelMeta ? (
+          <p className="mt-1 truncate text-xs text-[hsl(var(--foreground))]">
+            <ChannelCredit channel={channel} channelHref={channelHref} />
+          </p>
+        ) : null}
+        <WorkMediumLine
+          viewCount={viewCount}
+          publishedText={publishedText}
+          publishedAt={publishedAt}
+          className="mt-0.5 truncate text-xs tabular-nums text-[hsl(var(--muted-foreground))]"
+        />
       </div>
     </article>
   );
@@ -378,9 +310,21 @@ type VideoCardCompactProps = {
   isUpcoming?: boolean;
   publishedText?: string;
   publishedAt?: number;
+  viewCount?: number;
+  recommendationReason?: RecommendationReason;
   showChannelAvatar?: boolean;
-  size?: "default" | "large";
+  /** `sidebar`: large while stacked, compact once beside the player (lg). */
+  size?: "default" | "large" | "sidebar";
   showAddToQueue?: boolean;
+};
+
+const COMPACT_THUMB_SIZE_CLASS: Record<
+  NonNullable<VideoCardCompactProps["size"]>,
+  string
+> = {
+  default: "w-[7.25rem] sm:w-40",
+  large: "w-[9.5rem] sm:w-52",
+  sidebar: "w-[9.5rem] sm:w-52 lg:w-40",
 };
 
 export function VideoCardCompact({
@@ -397,10 +341,13 @@ export function VideoCardCompact({
   isUpcoming,
   publishedText,
   publishedAt,
+  viewCount,
+  recommendationReason,
   showChannelAvatar = true,
   size = "default",
   showAddToQueue = false,
 }: VideoCardCompactProps) {
+  const viewsLabel = formatViews(viewCount);
   const publishedLabel = formatPublishedLabel(publishedText, publishedAt);
   const publishedAbsoluteLabel = formatPublishedAbsoluteLabel(publishedAt);
   const publishedDebugTitle = formatPublishedDebugTitle(
@@ -408,26 +355,25 @@ export function VideoCardCompact({
     publishedAt,
   );
   const channel = channelName ?? "Unknown channel";
-  const thumbSizeClass =
-    size === "large" ? "w-[9.5rem] sm:w-52" : "w-[7.25rem] sm:w-40";
+  const thumbSizeClass = COMPACT_THUMB_SIZE_CLASS[size];
   const titleClass =
-    size === "large"
-      ? "ot-video-card-title m-0 text-[15px] font-semibold leading-snug tracking-tight transition group-hover:text-[hsl(var(--primary))]"
-      : "ot-video-card-title m-0 text-sm font-semibold leading-snug tracking-tight transition group-hover:text-[hsl(var(--primary))]";
+    size !== "default"
+      ? "ot-video-card-title m-0 text-[0.9375rem] font-semibold leading-[1.3]"
+      : "ot-video-card-title m-0 text-sm font-semibold leading-[1.3]";
   const metaPadClass = showChannelAvatar ? "pl-8" : "pl-0";
 
   return (
-    <article className="ot-video-card ot-video-card--compact group rounded-xl p-2 transition hover:bg-[hsl(var(--muted)_/_0.45)]">
+    <article className="ot-video-card group py-1.5">
       <div className="flex items-start gap-3 text-left">
         <Link href={href} prefetch={false} className="block shrink-0">
           <div
-            className={`ot-video-card-thumbnail relative aspect-video overflow-hidden rounded-xl bg-[hsl(var(--muted))] ${thumbSizeClass}`}
+            className={`ot-video-card-thumbnail relative aspect-video overflow-hidden rounded-[var(--radius-card)] bg-[hsl(var(--muted))] ${thumbSizeClass}`}
           >
             {thumbnailUrl ? (
               <VideoCardThumbnailImg
                 url={thumbnailUrl}
                 videoId={videoId}
-                className="h-full w-full object-cover transition duration-500 ease-out group-hover:scale-105"
+                className="h-full w-full object-cover"
               />
             ) : null}
             <VideoCardDurationBadge
@@ -496,6 +442,14 @@ export function VideoCardCompact({
             ) : (
               channel
             )}
+            {viewsLabel ? (
+              <>
+                <span className="mx-1 text-[hsl(var(--muted-foreground))]/60">
+                  ·
+                </span>
+                <span className="tabular-nums">{viewsLabel}</span>
+              </>
+            ) : null}
             {publishedLabel ? (
               <>
                 <span className="mx-1 text-[hsl(var(--muted-foreground))]/60">
@@ -512,6 +466,13 @@ export function VideoCardCompact({
               </>
             ) : null}
           </p>
+          {recommendationReason ? (
+            <p
+              className={`line-clamp-2 text-xs leading-snug text-[hsl(var(--muted-foreground))] ${metaPadClass}`}
+            >
+              {formatRecommendationReason(recommendationReason)}
+            </p>
+          ) : null}
           {showAddToQueue ? (
             <div className={metaPadClass}>
               <AddToQueueButton href={href} title={title} />

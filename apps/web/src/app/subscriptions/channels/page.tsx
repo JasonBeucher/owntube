@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/layout/page-header";
-import { SubscriptionUnfollowButton } from "@/components/subscriptions/subscription-unfollow-button";
+import { SubscriptionUnsubscribeButton } from "@/components/subscriptions/subscription-unsubscribe-button";
 import { ChannelAvatarCircle } from "@/components/videos/channel-avatar-circle";
 import { auth } from "@/server/auth";
 import { createCaller } from "@/server/trpc/caller";
@@ -17,8 +17,8 @@ export default async function SubscriptionChannelsPage() {
   return (
     <main className="ot-page space-y-8">
       <PageHeader
-        title="Following channels"
-        subtitle="All channels from your subscriptions list."
+        title="All channels"
+        subtitle="Every channel you are subscribed to."
       >
         <Link
           href="/subscriptions"
@@ -30,7 +30,7 @@ export default async function SubscriptionChannelsPage() {
 
       {channels.length === 0 ? (
         <p className="rounded-[var(--radius-card)] border border-dashed border-[hsl(var(--border))] bg-[hsl(var(--muted)_/_0.35)] py-12 text-center text-sm text-[hsl(var(--muted-foreground))]">
-          You are not following any channels yet.
+          You are not subscribed to any channel yet.
         </p>
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
@@ -57,7 +57,7 @@ export default async function SubscriptionChannelsPage() {
                       </span>
                     </span>
                   </Link>
-                  <SubscriptionUnfollowButton channelId={c.channelId} />
+                  <SubscriptionUnsubscribeButton channelId={c.channelId} />
                 </div>
               </li>
             );

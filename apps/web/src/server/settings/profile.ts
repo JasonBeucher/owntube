@@ -6,6 +6,7 @@ import {
   normalizeSponsorBlockCategories,
   sponsorBlockCategorySchema,
 } from "@/lib/sponsorblock";
+import { DEFAULT_VISUAL_THEME, VISUAL_THEMES } from "@/lib/theme-appearance";
 import {
   normalizePreferredUpstreamInstance,
   normalizeUpstreamInstanceList,
@@ -15,18 +16,16 @@ import { userProfile } from "@/server/db/schema";
 import type { ProxySourceOverrides } from "@/server/services/proxy";
 
 export const themeSchema = z.enum(["system", "light", "dark"]);
-export const visualThemeSchema = z.enum([
-  "default",
-  "terminal",
-  "aurora",
-  "sky",
-]);
+// Styles retired from the list (old "default", "terminal", …) fall back to the default.
+export const visualThemeSchema = z
+  .enum(VISUAL_THEMES)
+  .catch(DEFAULT_VISUAL_THEME);
 
 const tasteKeywordSchema = z.string().trim().min(1).max(80);
 
 export const appSettingsSchema = z.object({
   theme: themeSchema.default("system"),
-  visualTheme: visualThemeSchema.default("default"),
+  visualTheme: visualThemeSchema.default(DEFAULT_VISUAL_THEME),
   pipedBaseUrl: z.string().max(512).optional(),
   invidiousBaseUrl: z.string().max(512).optional(),
   pipedBaseUrls: z.array(z.string().max(512)).max(8).default([]),
@@ -77,7 +76,7 @@ export function normalizeTrendingRegionStored(
 
 const defaultSettings: AppSettings = {
   theme: "system",
-  visualTheme: "default",
+  visualTheme: DEFAULT_VISUAL_THEME,
   pipedBaseUrls: [],
   invidiousBaseUrls: [],
   trendingRegion: "US",

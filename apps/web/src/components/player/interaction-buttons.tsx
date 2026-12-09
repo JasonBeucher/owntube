@@ -79,6 +79,29 @@ export function InteractionButtons({
   );
   const isPending = setMutation.isPending;
 
+  /** Like and dislike are exclusive, matching the video card actions. */
+  const toggleOpinion = async (type: "like" | "dislike") => {
+    const active = !state[type];
+    const opposite = type === "like" ? "dislike" : "like";
+    const interactionVideo = { videoId, channelId, videoTitle, channelName };
+    try {
+      await setMutation.mutateAsync({ ...interactionVideo, type, active });
+      if (active && state[opposite]) {
+        await setMutation.mutateAsync({
+          ...interactionVideo,
+          type: opposite,
+          active: false,
+        });
+      }
+    } finally {
+      await Promise.all([
+        utils.feed.home.invalidate(),
+        utils.video.related.invalidate(),
+        utils.shorts.feed.invalidate(),
+      ]);
+    }
+  };
+
   const fancyButtonClass =
     "group relative overflow-hidden rounded-full border px-4 py-2 text-sm font-semibold shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:translate-y-0 active:scale-[0.98]";
 
@@ -94,16 +117,7 @@ export function InteractionButtons({
             : "border-[hsl(var(--border))] bg-[hsl(var(--card))] text-[hsl(var(--foreground))] hover:border-rose-400/50 hover:bg-rose-500/10",
         )}
         disabled={!isAuthenticated || isPending}
-        onClick={() =>
-          setMutation.mutate({
-            videoId,
-            channelId,
-            videoTitle,
-            channelName,
-            type: "like",
-            active: !state.like,
-          })
-        }
+        onClick={() => void toggleOpinion("like")}
       >
         <span
           className={cn(
@@ -126,16 +140,7 @@ export function InteractionButtons({
             : "border-[hsl(var(--border))] bg-[hsl(var(--card))] text-[hsl(var(--foreground))] hover:border-violet-400/50 hover:bg-violet-500/10",
         )}
         disabled={!isAuthenticated || isPending}
-        onClick={() =>
-          setMutation.mutate({
-            videoId,
-            channelId,
-            videoTitle,
-            channelName,
-            type: "dislike",
-            active: !state.dislike,
-          })
-        }
+        onClick={() => void toggleOpinion("dislike")}
       >
         <span
           className={cn(

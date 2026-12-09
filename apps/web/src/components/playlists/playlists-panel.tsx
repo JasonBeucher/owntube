@@ -1,12 +1,16 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { trpc } from "@/trpc/react";
 
-function parseVideoId(input: string): string {
+const YOUTUBE_VIDEO_ID = /^[a-zA-Z0-9_-]{11}$/;
+
+/** Video id from a bare id or a watch / youtu.be / shorts URL; null when it is neither. */
+function parseVideoId(input: string): string | null {
   const raw = input.trim();
   const direct = raw.match(/[?&]v=([a-zA-Z0-9_-]{11})/)?.[1];
   if (direct) return direct;
@@ -14,7 +18,7 @@ function parseVideoId(input: string): string {
   if (ytu) return ytu;
   const shorts = raw.match(/\/shorts\/([a-zA-Z0-9_-]{11})/)?.[1];
   if (shorts) return shorts;
-  return raw;
+  return YOUTUBE_VIDEO_ID.test(raw) ? raw : null;
 }
 
 export function PlaylistsPanel() {
@@ -27,6 +31,7 @@ export function PlaylistsPanel() {
   );
   const [videoId, setVideoId] = useState("");
   const [channelId, setChannelId] = useState("");
+  const [addItemError, setAddItemError] = useState<string | null>(null);
 
   const create = trpc.playlists.create.useMutation({
     onSuccess: async () => {
@@ -36,9 +41,11 @@ export function PlaylistsPanel() {
     },
   });
   const remove = trpc.playlists.remove.useMutation({
-    onSuccess: async () => {
+    onSuccess: async (_result, variables) => {
       await utils.playlists.list.invalidate();
-      setSelectedPlaylistId(null);
+      setSelectedPlaylistId((selected) =>
+        selected === variables.playlistId ? null : selected,
+      );
     },
   });
   const items = trpc.playlists.items.useQuery(
@@ -46,7 +53,11 @@ export function PlaylistsPanel() {
     { enabled: selectedPlaylistId != null },
   );
   const addItem = trpc.playlists.addItem.useMutation({
-    onSuccess: async () => {
+    onSuccess: async (result) => {
+      if (!result.ok) {
+        setAddItemError("Could not add the video: playlist not found.");
+        return;
+      }
       setVideoId("");
       setChannelId("");
       if (selectedPlaylistId != null) {
@@ -55,6 +66,9 @@ export function PlaylistsPanel() {
         });
       }
       await utils.playlists.list.invalidate();
+    },
+    onError: (error) => {
+      setAddItemError(`Could not add the video: ${error.message}`);
     },
   });
   const removeItem = trpc.playlists.removeItem.useMutation({
@@ -160,8 +174,12 @@ export function PlaylistsPanel() {
           <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
             <Input
               value={videoId}
-              onChange={(e) => setVideoId(e.currentTarget.value)}
+              onChange={(e) => {
+                setVideoId(e.currentTarget.value);
+                setAddItemError(null);
+              }}
               placeholder="Video ID or YouTube URL"
+              aria-invalid={addItemError != null}
             />
             <Input
               value={channelId}
@@ -171,17 +189,30 @@ export function PlaylistsPanel() {
             <Button
               type="button"
               disabled={!videoId.trim() || addItem.isPending}
-              onClick={() =>
+              onClick={() => {
+                const parsedVideoId = parseVideoId(videoId);
+                if (!parsedVideoId) {
+                  setAddItemError(
+                    "Enter an 11-character video ID or a YouTube video URL.",
+                  );
+                  return;
+                }
+                setAddItemError(null);
                 addItem.mutate({
                   playlistId: selectedPlaylistId,
-                  videoId: parseVideoId(videoId),
+                  videoId: parsedVideoId,
                   channelId: channelId.trim() || undefined,
-                })
-              }
+                });
+              }}
             >
               Add
             </Button>
           </div>
+          {addItemError ? (
+            <p className="text-sm text-[hsl(var(--destructive))]" role="alert">
+              {addItemError}
+            </p>
+          ) : null}
           {items.data ? (
             <p className="text-xs text-[hsl(var(--muted-foreground))]">
               {items.data.items.length} item(s)
@@ -194,12 +225,22 @@ export function PlaylistsPanel() {
                 className="rounded-lg border p-3"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <a
-                    href={`/watch/${encodeURIComponent(i.videoId)}`}
-                    className="font-mono text-sm text-[hsl(var(--primary))] hover:underline"
-                  >
-                    {i.videoId}
-                  </a>
+                  <div className="min-w-0">
+                    <Link
+                      href={`/watch/${encodeURIComponent(i.videoId)}`}
+                      className={cn(
+                        "line-clamp-2 text-sm font-medium text-[hsl(var(--primary))] hover:underline",
+                        !i.videoTitle && "font-mono",
+                      )}
+                    >
+                      {i.videoTitle ?? i.videoId}
+                    </Link>
+                    {i.channelName ? (
+                      <p className="text-xs text-[hsl(var(--muted-foreground))]">
+                        {i.channelName}
+                      </p>
+                    ) : null}
+                  </div>
                   <Button
                     type="button"
                     size="sm"

@@ -432,7 +432,7 @@ export function PlayerChrome({
                 <button
                   type="button"
                   onClick={() => adapter.seek(duration)}
-                  className="rounded-md bg-[hsl(var(--primary))] px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-white transition hover:opacity-90"
+                  className="rounded-md bg-[hsl(var(--primary))] px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-[hsl(var(--primary-foreground))] transition hover:opacity-90"
                 >
                   Go to live
                 </button>
@@ -454,7 +454,7 @@ export function PlayerChrome({
                     className={cn(
                       "rounded-md px-2 py-1 text-[11px] font-medium tracking-wide transition",
                       autoplayNext
-                        ? "ot-brand-gradient text-white"
+                        ? "ot-brand-gradient"
                         : "bg-white/10 text-white/90 hover:bg-white/15",
                     )}
                     aria-pressed={autoplayNext}

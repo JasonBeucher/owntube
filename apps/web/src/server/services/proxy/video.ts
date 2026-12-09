@@ -216,7 +216,10 @@ export type FetchVideoDetailOptions = {
    * return a new `hlsUrl` and adaptive URLs (signed links go 404 quickly).
    */
   bypassDetailCache?: boolean;
-  /** Prefer this upstream for live HLS when both Piped and Invidious are set. */
+  /**
+   * Prefer this upstream's catalog when both Piped and Invidious are set:
+   * for live HLS, and for a normal video retried on the other upstream.
+   */
   preferUpstream?: VideoDetailInput["preferUpstream"];
 };
 
@@ -293,9 +296,12 @@ export async function fetchVideoDetail(
         invidiousResolved,
         preferUpstream,
       );
+    } else if (preferUpstream === "invidious" && invidiousResolved) {
+      resolved = invidiousResolved;
     }
   } else if (
     pipedResolved &&
+    preferUpstream !== "piped" &&
     invidiousBases.length > 0 &&
     shouldPreferInvidiousOverPiped(pipedResolved)
   ) {

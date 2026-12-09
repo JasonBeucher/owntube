@@ -6,13 +6,19 @@ import { Button } from "@/components/ui/button";
 import { auth } from "@/server/auth";
 import { createCaller } from "@/server/trpc/caller";
 
+/** Shared by the server-rendered first page and the client's pagination. */
+const HISTORY_PAGE_SIZE = 50;
+
 export default async function HistoryPage() {
   const session = await auth();
   if (!session?.user?.id) {
-    redirect("/login");
+    redirect("/login?callbackUrl=/history");
   }
   const caller = await createCaller();
-  const items = await caller.history.list({ page: 1, pageSize: 50 });
+  const items = await caller.history.list({
+    page: 1,
+    pageSize: HISTORY_PAGE_SIZE,
+  });
 
   return (
     <main className="ot-page space-y-6">
@@ -24,7 +30,7 @@ export default async function HistoryPage() {
           <Link href="/search">Search</Link>
         </Button>
       </PageHeader>
-      <HistoryList initialItems={items} />
+      <HistoryList initialItems={items} pageSize={HISTORY_PAGE_SIZE} />
     </main>
   );
 }

@@ -1,7 +1,13 @@
 import { Suspense } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { VideoGrid } from "@/components/videos/video-grid";
+import { auth } from "@/server/auth";
+import { getDb } from "@/server/db/client";
 import { trendingInputSchema } from "@/server/services/proxy.types";
+import {
+  getUserSettings,
+  normalizeTrendingRegionStored,
+} from "@/server/settings/profile";
 import { createCaller } from "@/server/trpc/caller";
 
 type TrendingPageProps = {
@@ -26,13 +32,27 @@ async function TrendingGrid({ region }: { region: string }) {
   );
 }
 
+/** Signed-in viewers default to the region saved in their settings. */
+async function readSavedTrendingRegion(): Promise<string> {
+  const session = await auth();
+  const rawUserId = session?.user?.id;
+  const userId =
+    typeof rawUserId === "string" ? Number.parseInt(rawUserId, 10) : Number.NaN;
+  if (!Number.isFinite(userId) || userId <= 0) return "US";
+  return normalizeTrendingRegionStored(
+    getUserSettings(getDb(), userId).trendingRegion,
+  );
+}
+
 export default async function TrendingPage({
   searchParams,
 }: TrendingPageProps) {
   const sp = await searchParams;
-  const raw = sp.region;
-  const region =
-    typeof raw === "string" && raw.length === 2 ? raw.toUpperCase() : "US";
+  const requestedRegion = typeof sp.region === "string" ? sp.region : undefined;
+  const region = normalizeTrendingRegionStored(
+    requestedRegion,
+    await readSavedTrendingRegion(),
+  );
 
   return (
     <main className="ot-page space-y-6">

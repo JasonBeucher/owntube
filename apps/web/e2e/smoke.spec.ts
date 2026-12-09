@@ -19,11 +19,11 @@ test.describe("P0 smoke", () => {
       page.getByRole("link", { name: "owntube home" }),
     ).toBeVisible();
     // While the shorts query is pending the shelf renders a skeleton that has
-    // the heading but no "See all" link, so waiting on the heading would race
-    // the real content. Wait for "See all" instead; its absence is legitimate
-    // (upstream may return no shorts at all) and ends the test early.
-    const shelf = page.locator('section[aria-label="Shorts"]');
-    const seeAll = shelf.getByRole("link", { name: "See all" });
+    // the heading but no "Watch all Shorts" link, so waiting on the heading
+    // would race the real content. Wait for the link instead; its absence is
+    // legitimate (upstream may return no shorts at all) and ends the test early.
+    const shelf = page.getByRole("region", { name: "Shorts", exact: true });
+    const seeAll = shelf.getByRole("link", { name: "Watch all Shorts" });
     const loaded = await seeAll
       .waitFor({ state: "visible", timeout: 45_000 })
       .then(() => true)

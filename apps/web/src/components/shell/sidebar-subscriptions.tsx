@@ -22,7 +22,7 @@ export function SidebarSubscriptions({ enabled }: Props) {
 
   if (isLoading) {
     return (
-      <div className="px-3 py-2 text-xs text-[hsl(var(--muted-foreground))]">
+      <div className="py-1 text-xs text-[hsl(var(--muted-foreground))]">
         Loading…
       </div>
     );
@@ -31,22 +31,22 @@ export function SidebarSubscriptions({ enabled }: Props) {
   const rows = data ?? [];
   if (rows.length === 0) {
     return (
-      <p className="px-3 py-1 text-xs leading-relaxed text-[hsl(var(--muted-foreground))]">
+      <p className="text-xs leading-relaxed text-[hsl(var(--muted-foreground))]">
         Subscribe on channel pages — channels appear here.
       </p>
     );
   }
 
   return (
-    <div className="flex min-h-0 flex-col gap-1">
-      <div className="max-h-[min(52vh,22rem)] min-h-0 overflow-y-auto overscroll-contain pr-0.5">
+    <div className="flex min-h-0 flex-col gap-2">
+      <div className="-mx-1 max-h-[min(52vh,22rem)] min-h-0 overflow-y-auto overscroll-contain px-1">
         {rows.map((s) => {
           const label = s.channelName || s.channelId;
           return (
             <Link
               key={s.channelId}
               href={`/channel/${encodeURIComponent(s.channelId)}`}
-              className="group relative flex w-full items-center gap-3.5 rounded-[var(--radius-shell)] px-3 py-2.5 text-left text-sm font-medium text-[hsl(var(--foreground))] transition hover:bg-[hsl(var(--accent))]"
+              className="flex w-full items-center gap-3 py-1.5 text-left text-sm text-[hsl(var(--muted-foreground))] transition-colors hover:text-[hsl(var(--foreground))]"
             >
               <ChannelAvatarCircle
                 imageUrl={s.avatarUrl ?? undefined}
@@ -54,17 +54,13 @@ export function SidebarSubscriptions({ enabled }: Props) {
                 size="sm"
               />
               <span className="min-w-0 flex-1 truncate">{label}</span>
-              <span
-                className="h-1.5 w-1.5 shrink-0 rounded-full bg-[hsl(var(--primary))] opacity-0 shadow-[0_0_6px_hsl(var(--primary)_/_0.6)] group-hover:opacity-100"
-                aria-hidden
-              />
             </Link>
           );
         })}
       </div>
       <Link
         href="/subscriptions/channels"
-        className="mx-3 mb-1 rounded-lg px-3 py-2 text-xs font-medium text-[hsl(var(--muted-foreground))] transition hover:bg-[hsl(var(--accent))] hover:text-[hsl(var(--foreground))]"
+        className="text-xs font-medium text-[hsl(var(--foreground))] underline decoration-[hsl(var(--border))] underline-offset-4 hover:decoration-current"
       >
         View all channels
       </Link>

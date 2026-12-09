@@ -45,6 +45,90 @@ describe("videoRouter", () => {
     sqlite.close();
   });
 
+  it("refresh skips the cached detail so a retry gets fresh stream URLs", async () => {
+    const { db, sqlite } = createTestDb();
+    process.env.PIPED_BASE_URL = "https://piped.test";
+    process.env.INVIDIOUS_BASE_URL = "disabled";
+    let calls = 0;
+    vi.mocked(fetch).mockImplementation(() => {
+      calls += 1;
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            videoId: "dQw4w9WgXcQ",
+            title: "Title",
+            hls: `https://piped.test/hls/${calls}.m3u8`,
+            videoStreams: [],
+            audioStreams: [],
+          }),
+        ),
+      );
+    });
+    const caller = appRouter.createCaller({ db, userId: null });
+    const first = await caller.video.detail({ videoId: "dQw4w9WgXcQ" });
+    const cached = await caller.video.detail({ videoId: "dQw4w9WgXcQ" });
+    expect(cached.hlsUrl).toBe(first.hlsUrl);
+    expect(calls).toBe(1);
+    const refreshed = await caller.video.detail({
+      videoId: "dQw4w9WgXcQ",
+      refresh: true,
+    });
+    expect(calls).toBe(2);
+    expect(refreshed.hlsUrl).toBe("https://piped.test/hls/2.m3u8");
+    sqlite.close();
+  });
+
+  it("preferUpstream switches a normal video to the other upstream", async () => {
+    const { db, sqlite } = createTestDb();
+    process.env.PIPED_BASE_URL = "https://piped.test";
+    process.env.INVIDIOUS_BASE_URL = "https://invidious.test";
+    vi.mocked(fetch).mockImplementation((input) => {
+      const url = String(input);
+      if (url.includes("/streams/dQw4w9WgXcQ")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              videoId: "dQw4w9WgXcQ",
+              title: "From Piped",
+              hls: "https://piped.test/hls/video.m3u8",
+              videoStreams: [],
+              audioStreams: [],
+            }),
+          ),
+        );
+      }
+      if (url.includes("/api/v1/videos/dQw4w9WgXcQ")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              videoId: "dQw4w9WgXcQ",
+              title: "From Invidious",
+              hlsUrl: "https://invidious.test/hls/video.m3u8",
+            }),
+          ),
+        );
+      }
+      return Promise.reject(new Error(`unexpected fetch: ${url}`));
+    });
+    const caller = appRouter.createCaller({ db, userId: null });
+    const usual = await caller.video.detail({ videoId: "dQw4w9WgXcQ" });
+    expect(usual.sourceUsed).toBe("piped");
+    const onInvidious = await caller.video.detail({
+      videoId: "dQw4w9WgXcQ",
+      preferUpstream: "invidious",
+      refresh: true,
+    });
+    expect(onInvidious.sourceUsed).toBe("invidious");
+    expect(onInvidious.title).toBe("From Invidious");
+    const backOnPiped = await caller.video.detail({
+      videoId: "dQw4w9WgXcQ",
+      preferUpstream: "piped",
+      refresh: true,
+    });
+    expect(backOnPiped.sourceUsed).toBe("piped");
+    sqlite.close();
+  });
+
   it("returns comments query payload", async () => {
     const { db, sqlite } = createTestDb();
     process.env.PIPED_BASE_URL = "https://piped.test";

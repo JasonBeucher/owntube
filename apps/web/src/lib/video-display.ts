@@ -1,8 +1,9 @@
 export function formatViews(n: number | undefined) {
-  if (n === undefined || Number.isNaN(n)) return null;
-  if (n >= 1_000_000) return `${Math.floor(n / 1_000_000)}M views`;
-  if (n >= 1_000) return `${Math.floor(n / 1_000)}K views`;
-  return `${n} views`;
+  // Upstreams send 0 when they don't know the count (lives, trending rows).
+  if (!n || n < 0) return null;
+  const compact = formatCompactCount(n);
+  if (!compact) return null;
+  return `${compact} ${n === 1 ? "view" : "views"}`;
 }
 
 export function formatSubscribersLabel(
@@ -16,6 +17,12 @@ export function formatSubscribersLabel(
 
 export function formatCompactCount(n: number | undefined): string | null {
   if (n === undefined || !Number.isFinite(n) || n < 0) return null;
+  if (n >= 1_000_000_000) {
+    const v = n / 1_000_000_000;
+    return v >= 10
+      ? `${Math.floor(v)}B`
+      : `${v.toFixed(1).replace(/\.0$/, "")}B`;
+  }
   if (n >= 1_000_000) {
     const v = n / 1_000_000;
     return v >= 10
@@ -56,14 +63,20 @@ export function formatThumbnailBadge({
 }: ThumbnailBadgeInput): string | null {
   if (isUpcoming) return "Upcoming";
   if (isLive) return "Live";
+  // Upstream sends 0 for unknown durations (live replays, trending rows): no plate beats "0:00".
+  if (!durationSeconds || durationSeconds <= 0) return null;
   return formatDuration(durationSeconds);
 }
 
-function formatRelativeFromNow(secondsSinceEpoch: number): string | null {
-  if (!Number.isFinite(secondsSinceEpoch) || secondsSinceEpoch <= 0)
-    return null;
+function formatRelativeFromNow(timestamp: number): string | null {
+  if (!Number.isFinite(timestamp) || timestamp <= 0) return null;
+  // Some upstream fields carry milliseconds instead of seconds.
+  const secondsSinceEpoch = timestamp > 1e12 ? timestamp / 1000 : timestamp;
   const now = Math.floor(Date.now() / 1000);
-  const delta = Math.max(0, now - Math.floor(secondsSinceEpoch));
+  const rawDelta = now - Math.floor(secondsSinceEpoch);
+  // A date in the future is bad data, not "just now".
+  if (rawDelta < -60) return null;
+  const delta = Math.max(0, rawDelta);
 
   if (delta < 60) return "just now";
   if (delta < 3600) {
@@ -74,9 +87,13 @@ function formatRelativeFromNow(secondsSinceEpoch: number): string | null {
     const n = Math.floor(delta / 3600);
     return `${n} hour${n > 1 ? "s" : ""} ago`;
   }
-  if (delta < 2_592_000) {
+  if (delta < 604_800) {
     const n = Math.floor(delta / 86_400);
     return `${n} day${n > 1 ? "s" : ""} ago`;
+  }
+  if (delta < 2_592_000) {
+    const n = Math.floor(delta / 604_800);
+    return `${n} week${n > 1 ? "s" : ""} ago`;
   }
   if (delta < 31_536_000) {
     const n = Math.floor(delta / 2_592_000);
@@ -109,11 +126,24 @@ export function formatPublishedDebugTitle(
   return null;
 }
 
+/**
+ * Invidious fills unknown dates with "0 seconds ago" (and a matching "now"
+ * timestamp), which would label every such row "just now".
+ */
+function isPlaceholderPublishedText(
+  publishedText: string | undefined,
+): boolean {
+  return /^(?:streamed\s+)?0\s+seconds?\s+ago$/i.test(
+    publishedText?.trim() ?? "",
+  );
+}
+
 /** Upstream relative date string (e.g. Invidious / Piped `publishedText`). */
 export function formatPublishedLabel(
   publishedText: string | undefined,
   publishedAt?: number,
 ): string | null {
+  if (isPlaceholderPublishedText(publishedText)) return null;
   if (typeof publishedAt === "number" && Number.isFinite(publishedAt)) {
     const fromTimestamp = formatRelativeFromNow(publishedAt);
     if (fromTimestamp) return fromTimestamp;

@@ -110,7 +110,11 @@ export const historyRouter = router({
           channelId: input.channelId,
           startedAt: ts,
           durationWatched: input.durationWatched,
-          positionSeconds: input.positionSeconds ?? 0,
+          // Callers that don't track the offset (the web WatchTracker) carry the
+          // last known one forward: resumePositions reads the newest row, and a
+          // 0 here would wipe the resume point another device recorded.
+          positionSeconds:
+            input.positionSeconds ?? recent?.positionSeconds ?? 0,
           completed: input.completed ? 1 : 0,
           videoDurationSeconds: input.videoDurationSeconds,
           isDeleted: 0,

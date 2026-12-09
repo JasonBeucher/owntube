@@ -368,23 +368,6 @@ export function VideoCardThumbnailInteractive({
           )}
           playsInline
         />
-        {!playback ? (
-          <div
-            className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/35 opacity-0 transition-opacity duration-200 group-hover:opacity-100"
-            aria-hidden
-          >
-            <svg
-              width="56"
-              height="56"
-              viewBox="0 0 24 24"
-              fill="currentColor"
-              className="scale-90 text-white drop-shadow-lg transition duration-300 group-hover:scale-100"
-            >
-              <title>Play</title>
-              <polygon points="6 4 20 12 6 20 6 4" />
-            </svg>
-          </div>
-        ) : null}
         <VideoCardDurationBadge
           durationSeconds={durationSeconds}
           isLive={isLive}
@@ -397,7 +380,7 @@ export function VideoCardThumbnailInteractive({
       {showMute ? (
         <button
           type="button"
-          className="absolute right-2 top-2 z-10 flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-black/75 text-white shadow-md backdrop-blur-sm transition hover:bg-black/90"
+          className="absolute right-2 top-2 z-10 flex h-9 w-9 items-center justify-center rounded-[var(--radius-shell)] bg-[hsl(var(--plate)_/_0.85)] text-[hsl(var(--plate-foreground))] transition-colors hover:bg-[hsl(var(--plate))]"
           aria-pressed={!previewMuted}
           aria-label={previewMuted ? "Unmute preview" : "Mute preview"}
           onClick={(e) => {

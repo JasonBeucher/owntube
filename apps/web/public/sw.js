@@ -1,13 +1,12 @@
-const STATIC_CACHE = "owntube-static-v9";
-const PAGE_CACHE = "owntube-pages-v9";
-const IMAGE_CACHE = "owntube-images-v9";
+// Bump the cache names whenever STATIC_ASSETS change; `?v=` follows FAVICON_VERSION (src/lib/favicon.ts).
+const STATIC_CACHE = "owntube-static-v10";
+const PAGE_CACHE = "owntube-pages-v10";
+const IMAGE_CACHE = "owntube-images-v10";
 const STATIC_ASSETS = [
   "/",
   "/manifest.webmanifest",
-  "/logo-dark.png?v=9",
-  "/logo-light.png?v=9",
-  "/favicon-dark.ico?v=9",
-  "/favicon-light.ico?v=9",
+  "/logo-dark.png?v=12",
+  "/favicon-dark.ico?v=12",
 ];
 
 self.addEventListener("install", (event) => {
@@ -45,8 +44,11 @@ self.addEventListener("fetch", (event) => {
 
   const isDocument = event.request.mode === "navigate";
   const isNextStaticAsset = reqUrl.pathname.startsWith("/_next/static/");
-  const isScriptOrStyle =
-    reqUrl.pathname.endsWith(".js") || reqUrl.pathname.endsWith(".css");
+  // The manifest goes network-first too, or an installed app keeps the old one forever.
+  const isNetworkFirstAsset =
+    reqUrl.pathname.endsWith(".js") ||
+    reqUrl.pathname.endsWith(".css") ||
+    reqUrl.pathname.endsWith(".webmanifest");
   const isImage =
     reqUrl.pathname.endsWith(".png") ||
     reqUrl.pathname.endsWith(".jpg") ||
@@ -54,7 +56,7 @@ self.addEventListener("fetch", (event) => {
     reqUrl.pathname.endsWith(".webp") ||
     reqUrl.pathname.endsWith(".svg");
 
-  if (isScriptOrStyle) {
+  if (isNetworkFirstAsset) {
     // Network-first avoids serving stale CSS/JS after deploy.
     event.respondWith(
       fetch(event.request)

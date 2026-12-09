@@ -13,6 +13,7 @@ import {
 } from "@/lib/taste-deck-filter";
 import { TRENDING_REGION_OPTIONS } from "@/lib/trending-regions";
 import { cn } from "@/lib/utils";
+import { formatPublishedLabel } from "@/lib/video-display";
 import type { UnifiedVideo } from "@/server/services/proxy.types";
 import { trpc } from "@/trpc/react";
 
@@ -34,7 +35,7 @@ const SUGGESTED_KEYWORDS: readonly string[] = [
   "science",
   "history",
   "cars",
-  "diy",
+  "DIY",
   "movies",
   "photography",
   "fitness",
@@ -224,6 +225,9 @@ export function TasteOnboardingClient() {
   const deckInitialized = useRef(false);
   const setupInitialized = useRef(false);
   const completionRequested = useRef(false);
+  // The deck is refetched (and reshuffled) after every vote but only excludes
+  // videos with a recorded interaction, so skipped ones are filtered here.
+  const skippedVideoIds = useRef(new Set<string>());
 
   const [queue, setQueue] = useState<UnifiedVideo[]>([]);
   const [sessionDislikes, setSessionDislikes] = useState<SessionDislike[]>([]);
@@ -237,6 +241,9 @@ export function TasteOnboardingClient() {
   });
 
   const current = queue[0];
+  const currentPublishedLabel = current
+    ? formatPublishedLabel(current.publishedText, current.publishedAt)
+    : null;
 
   const goHome = useCallback(() => {
     void utils.settings.get.invalidate();
@@ -290,7 +297,9 @@ export function TasteOnboardingClient() {
     if (!deckQuery.isSuccess || !deckQuery.data) return;
     if (deckInitialized.current) return;
     deckInitialized.current = true;
-    const raw = deckQuery.data.videos ?? [];
+    const raw = (deckQuery.data.videos ?? []).filter(
+      (video) => !skippedVideoIds.current.has(video.videoId),
+    );
     const filtered = filterVideosBySessionDislikes(raw, []);
     setQueue(filtered);
   }, [step, keywordsSaved, deckQuery.isSuccess, deckQuery.data]);
@@ -395,7 +404,10 @@ export function TasteOnboardingClient() {
 
       await utils.taste.deck.invalidate();
       const d = await utils.taste.deck.fetch();
-      const nextQueue = filterVideosBySessionDislikes(d.videos, nextSession);
+      const nextQueue = filterVideosBySessionDislikes(
+        d.videos.filter((video) => !skippedVideoIds.current.has(video.videoId)),
+        nextSession,
+      );
       setQueue(nextQueue);
       if (nextQueue.length === 0) {
         await completeAndShowFinish();
@@ -406,6 +418,8 @@ export function TasteOnboardingClient() {
   };
 
   const onSkipVideo = () => {
+    const cur = queue[0];
+    if (cur) skippedVideoIds.current.add(cur.videoId);
     setQueue((q) => q.slice(1));
     setAnswered((n) => n + 1);
   };
@@ -417,6 +431,7 @@ export function TasteOnboardingClient() {
       await completeMutation.mutateAsync();
       setStep("finish");
     } catch (e) {
+      completionRequested.current = false;
       setMessage(e instanceof Error ? e.message : "Could not finish.");
     }
   };
@@ -424,7 +439,13 @@ export function TasteOnboardingClient() {
   const completeAndShowFinish = useCallback(async () => {
     if (completionRequested.current) return;
     completionRequested.current = true;
-    await completeMutation.mutateAsync();
+    try {
+      await completeMutation.mutateAsync();
+    } catch (error) {
+      // A failed completion must not latch: the next vote or "Done" retries it.
+      completionRequested.current = false;
+      throw error;
+    }
     setStep("finish");
   }, [completeMutation]);
 
@@ -455,7 +476,7 @@ export function TasteOnboardingClient() {
       <header className="space-y-4">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
-            <BrandLogoIcon size={40} tile className="h-10 w-10" />
+            <BrandLogoIcon size={40} />
             <div>
               <p className="text-sm font-extrabold tracking-tight text-[hsl(var(--foreground))]">
                 owntube
@@ -774,9 +795,9 @@ export function TasteOnboardingClient() {
                   className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/70 to-transparent"
                   aria-hidden
                 />
-                {current.publishedText ? (
+                {currentPublishedLabel ? (
                   <span className="absolute right-3 top-3 rounded-full bg-black/65 px-2.5 py-1 text-xs font-medium text-white backdrop-blur">
-                    {current.publishedText}
+                    {currentPublishedLabel}
                   </span>
                 ) : null}
                 <div className="absolute inset-x-0 bottom-0 space-y-1 p-4 text-white">

@@ -9,6 +9,17 @@ import {
 } from "react";
 import type { PlayerAdapter } from "@/components/player/player-types";
 
+/** Keys typed into form fields or editable content are never player shortcuts. */
+function isTextEntryTarget(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLElement &&
+    (target.tagName === "INPUT" ||
+      target.tagName === "TEXTAREA" ||
+      target.tagName === "SELECT" ||
+      target.isContentEditable)
+  );
+}
+
 /**
  * Player keyboard shortcuts + pointer/space long-press ×2. Owns the ×2 lease,
  * the click-suppression latch, and the tap-surface pointer handlers so the
@@ -142,14 +153,7 @@ export function usePlayerKeyboardShortcuts(opts: {
     const onKeyUp = (e: KeyboardEvent) => {
       if (e.code !== "Space" && e.key !== " ") return;
       if (!spacePhysDownRef.current) return;
-      if (
-        e.target instanceof HTMLElement &&
-        (e.target.tagName === "INPUT" ||
-          e.target.tagName === "TEXTAREA" ||
-          e.target.isContentEditable)
-      ) {
-        return;
-      }
+      if (isTextEntryTarget(e.target)) return;
       if (!shellRef.current?.contains(document.activeElement) && !fsActive) {
         return;
       }
@@ -178,14 +182,9 @@ export function usePlayerKeyboardShortcuts(opts: {
     };
 
     const handler = (e: KeyboardEvent) => {
-      if (
-        e.target instanceof HTMLElement &&
-        (e.target.tagName === "INPUT" ||
-          e.target.tagName === "TEXTAREA" ||
-          e.target.isContentEditable)
-      ) {
-        return;
-      }
+      if (isTextEntryTarget(e.target)) return;
+      // Leave browser/OS combos (Ctrl+C, Ctrl+F, Cmd+L…) untouched.
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (!shellRef.current?.contains(document.activeElement) && !fsActive) {
         return;
       }

@@ -18,6 +18,14 @@ import {
 } from "@/server/settings/profile";
 import { publicProcedure, router } from "@/server/trpc/init";
 
+const videoDetailQuerySchema = videoDetailInputSchema.extend({
+  /**
+   * Skip the few-minute detail cache: a client retrying playback needs fresh
+   * signed stream URLs, not the expired ones it just failed on.
+   */
+  refresh: z.boolean().optional(),
+});
+
 const videoCommentsQuerySchema = videoCommentsInputSchema.extend({
   /** Set by `useInfiniteQuery` from `getNextPageParam`. */
   cursor: z.string().max(16384).nullish(),
@@ -25,11 +33,13 @@ const videoCommentsQuerySchema = videoCommentsInputSchema.extend({
 
 export const videoRouter = router({
   detail: publicProcedure
-    .input(videoDetailInputSchema)
+    .input(videoDetailQuerySchema)
     .query(async ({ ctx, input }) => {
+      const { refresh, ...detailInput } = input;
       const overrides = getUserProxyOverrides(ctx.db, ctx.userId);
       try {
-        return await fetchVideoDetail(ctx.db, input, overrides, {
+        return await fetchVideoDetail(ctx.db, detailInput, overrides, {
+          bypassDetailCache: refresh === true,
           preferUpstream: input.preferUpstream,
         });
       } catch (e) {

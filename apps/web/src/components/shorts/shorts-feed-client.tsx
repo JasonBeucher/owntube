@@ -27,12 +27,19 @@ type ShortsFeedClientProps = {
 /** How many upcoming shorts to resolve stream URLs for ahead of the active one. */
 const SHORTS_DETAIL_PREFETCH_AHEAD = 2;
 
+/**
+ * Drops already-seen shorts, except the deep-linked one (`keepVideoId`), which
+ * the server puts first in the initial feed even when it was already seen.
+ */
 function filterExcludedVideos(
   videos: UnifiedVideo[],
   excluded: Set<string>,
+  keepVideoId?: string,
 ): UnifiedVideo[] {
   if (excluded.size === 0) return videos;
-  return videos.filter((v) => !excluded.has(v.videoId));
+  return videos.filter(
+    (v) => v.videoId === keepVideoId || !excluded.has(v.videoId),
+  );
 }
 
 function activeIndexFromScroll(
@@ -73,7 +80,11 @@ export function ShortsFeedClient({
   );
   const [items, setItems] = useState<UnifiedVideo[]>(() => {
     const raw = initialFeed?.videos?.length ? initialFeed.videos : [];
-    return filterExcludedVideos(raw, new Set(initialWatchedVideoIds));
+    return filterExcludedVideos(
+      raw,
+      new Set(initialWatchedVideoIds),
+      initialVideoId,
+    );
   });
   const [activeIndex, setActiveIndex] = useState(0);
   const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
@@ -85,6 +96,7 @@ export function ShortsFeedClient({
   const itemsCountBeforeFetchRef = useRef(0);
   const stallRetriesRef = useRef(0);
   const prevActiveVideoIdRef = useRef<string | null>(null);
+  const scrolledToInitialVideoIdRef = useRef<string | null>(null);
   const activeVideoMetaRef = useRef(new Map<string, UnifiedVideo>());
   const recordedShortIdsRef = useRef(new Set(initialWatchedVideoIds));
   const excludedIdsRef = useRef(excludedIds);
@@ -147,10 +159,10 @@ export function ShortsFeedClient({
       return changed ? next : prev;
     });
     setItems((prev) => {
-      const filtered = prev.filter((v) => !seenSet.has(v.videoId));
+      const filtered = filterExcludedVideos(prev, seenSet, initialVideoId);
       return filtered.length === prev.length ? prev : filtered;
     });
-  }, []);
+  }, [initialVideoId]);
 
   useEffect(() => {
     if (!seenIdsQuery.data?.length) return;
@@ -218,6 +230,7 @@ export function ShortsFeedClient({
                   videos: filterExcludedVideos(
                     initialFeed.videos,
                     new Set(initialWatchedVideoIds),
+                    initialVideoId,
                   ),
                   nextCursor: initialFeed.continuation ?? undefined,
                   sourceUsed: initialFeed.sourceUsed,
@@ -354,17 +367,19 @@ export function ShortsFeedClient({
     };
   }, [items.length, syncActiveFromScroll]);
 
+  // Deep link (`?v=`): jump to the requested short once, on the first list that
+  // can be measured. Later appends (load more, seen-exclusion refetches) must
+  // not snap the scroll back to it.
   useEffect(() => {
     if (!initialVideoId || items.length === 0) return;
-    const idx = Array.prototype.findIndex.call(
-      items,
-      (v) => v.videoId === initialVideoId,
-    );
-    if (idx < 0) return;
+    if (scrolledToInitialVideoIdRef.current === initialVideoId) return;
     const root = scrollRef.current;
     if (!root) return;
     const slideHeight = root.clientHeight;
     if (slideHeight <= 0) return;
+    scrolledToInitialVideoIdRef.current = initialVideoId;
+    const idx = items.findIndex((v) => v.videoId === initialVideoId);
+    if (idx < 0) return;
     root.scrollTo({ top: idx * slideHeight, behavior: "auto" });
     setActiveIndex((prev) => (prev === idx ? prev : idx));
   }, [initialVideoId, items]);

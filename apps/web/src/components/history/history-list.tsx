@@ -1,33 +1,28 @@
 "use client";
 
+import type { inferRouterOutputs } from "@trpc/server";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { VideoThumbnailImg } from "@/components/videos/video-thumbnail-img";
+import { useHydrated } from "@/hooks/use-hydrated";
 import { formatDuration } from "@/lib/video-display";
+import type { AppRouter } from "@/server/trpc/root";
 import { trpc } from "@/trpc/react";
 
-type HistoryItem = {
-  id: number;
-  videoId: string;
-  channelId: string;
-  startedAt: number;
-  durationWatched: number;
-  completed: number;
-  videoTitle?: string;
-  thumbnailUrl?: string;
-  channelName?: string;
-};
+type HistoryItem = inferRouterOutputs<AppRouter>["history"]["list"][number];
 
 type HistoryListProps = {
+  /** First unfiltered page, rendered on the server with the same `pageSize`. */
   initialItems: HistoryItem[];
+  pageSize: number;
 };
 
-const PAGE_SIZE = 30;
-
-export function HistoryList({ initialItems }: HistoryListProps) {
+export function HistoryList({ initialItems, pageSize }: HistoryListProps) {
   const utils = trpc.useUtils();
+  const hydrated = useHydrated();
+  const [initialItemsLoadedAt] = useState(() => Date.now());
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [page, setPage] = useState(1);
@@ -49,22 +44,26 @@ export function HistoryList({ initialItems }: HistoryListProps) {
   const listQuery = trpc.history.list.useQuery(
     {
       page,
-      pageSize: PAGE_SIZE,
+      pageSize,
       q: debouncedQuery || undefined,
     },
     {
       placeholderData: (prev) => prev,
+      initialData: page === 1 && !debouncedQuery ? initialItems : undefined,
+      initialDataUpdatedAt: initialItemsLoadedAt,
     },
   );
 
   useEffect(() => {
-    if (!listQuery.data) return;
+    // Placeholder data belongs to the previous input (e.g. unfiltered rows while
+    // a search loads), so it must never land in the list.
+    if (!listQuery.data || listQuery.isPlaceholderData) return;
     setItems((prev) => {
       if (page === 1) return listQuery.data;
       const seen = new Set(prev.map((x) => x.id));
       return [...prev, ...listQuery.data.filter((x) => !seen.has(x.id))];
     });
-  }, [listQuery.data, page]);
+  }, [listQuery.data, listQuery.isPlaceholderData, page]);
 
   const deleteMutation = trpc.history.softDelete.useMutation({
     onSuccess: async (_, vars) => {
@@ -73,7 +72,7 @@ export function HistoryList({ initialItems }: HistoryListProps) {
     },
   });
 
-  const hasMore = (listQuery.data?.length ?? 0) >= PAGE_SIZE;
+  const hasMore = items.length > 0 && (listQuery.data?.length ?? 0) >= pageSize;
   const isSearching = debouncedQuery.length > 0;
   const title = useMemo(() => {
     if (!isSearching) return "Your history";
@@ -138,8 +137,16 @@ export function HistoryList({ initialItems }: HistoryListProps) {
                   {formatDuration(item.durationWatched) ?? "0:00"}
                   {item.completed ? " · Completed" : ""}
                 </p>
+                {/* Locale and timezone differ between server and browser, so
+                    the date is only formatted once hydrated. */}
                 <p className="text-xs text-[hsl(var(--muted-foreground))]">
-                  {new Date(item.startedAt * 1000).toLocaleString()}
+                  <time
+                    dateTime={new Date(item.startedAt * 1000).toISOString()}
+                  >
+                    {hydrated
+                      ? new Date(item.startedAt * 1000).toLocaleString()
+                      : "\u00a0"}
+                  </time>
                 </p>
               </div>
               <div className="shrink-0">

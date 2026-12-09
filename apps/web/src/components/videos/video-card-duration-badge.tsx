@@ -8,35 +8,23 @@ type VideoCardDurationBadgeProps = ThumbnailBadgeInput & {
   className?: string;
 };
 
+/** Duration plate hung in the frame corner: dark plate in every sky, brand color when live/upcoming. */
 export function VideoCardDurationBadge({
   className,
   isLive,
   isUpcoming,
   ...input
 }: VideoCardDurationBadgeProps) {
-  if (isLive && !isUpcoming) {
-    return (
-      <span
-        className={cn(
-          "ot-video-duration-badge pointer-events-none absolute bottom-2 right-2 z-10 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white ot-brand-gradient shadow-sm",
-          className,
-        )}
-      >
-        Live
-      </span>
-    );
-  }
-
   const label = formatThumbnailBadge({ ...input, isLive, isUpcoming });
   if (!label) return null;
-  const upcomingAccent = isUpcoming === true;
+  const onAir = isLive === true || isUpcoming === true;
   return (
     <span
       className={cn(
-        "ot-video-duration-badge pointer-events-none absolute rounded-md font-mono font-semibold tabular-nums backdrop-blur-sm",
-        upcomingAccent
-          ? "bg-[hsl(var(--primary))] text-white"
-          : "border border-white/10 bg-black/85 text-white",
+        "pointer-events-none absolute z-10 rounded-[var(--radius-shell)] font-semibold tabular-nums",
+        onAir
+          ? "bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))]"
+          : "bg-[hsl(var(--plate)_/_0.88)] text-[hsl(var(--plate-foreground))]",
         className,
       )}
     >

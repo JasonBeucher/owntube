@@ -1,22 +1,86 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef } from "react";
-import { HomeHero } from "@/components/home/home-hero";
+import { HomeHero, type HomeHeroVariant } from "@/components/home/home-hero";
+import { HomeMosaic } from "@/components/home/home-mosaic";
 import { HomeShortsShelf } from "@/components/home/home-shorts-shelf";
+import { HomeUpNext } from "@/components/home/home-up-next";
 import { Button } from "@/components/ui/button";
-import { VideoGrid } from "@/components/videos/video-grid";
+import { RoomHeader } from "@/components/ui/room-header";
+import {
+  VideoDrift,
+  VideoGrid,
+  VideoList,
+  VideoShelf,
+} from "@/components/videos/video-grid";
+import { useHydrated } from "@/hooks/use-hydrated";
 import { useLargeVideoGridColumnCount } from "@/hooks/use-large-video-grid-column-count";
 import {
-  computeHomeShortsShelfLayout,
-  LARGE_VIDEO_GRID_COLUMN_GAP_PX,
-} from "@/lib/video-grid-columns";
+  DEFAULT_HOME_LAYOUT,
+  type HomeLayout,
+  isHomeLayout,
+  SKY_BEHIND_LAYOUTS,
+} from "@/lib/theme-appearance";
+import { cn } from "@/lib/utils";
 import type { UnifiedVideo } from "@/server/services/proxy.types";
+import { useThemeStore } from "@/stores/theme-store";
 import { trpc } from "@/trpc/react";
 
 const PAGE_SIZE = 24;
 /** Personalized pool (~15) + trending tail (~9) — hard stop for runaway fetches. */
 const MAX_FEED_PAGES = 32;
 const LOAD_MORE_SKELETON_COUNT = 9;
+/** Videos in the Guide layout's "Up next" column. */
+const UP_NEXT_COUNT = 5;
+/** Videos per horizontal row in the Shelves layout. */
+const SHELF_SIZE = 12;
+
+/** Videos in the Theater layout's filmstrip. */
+const FILMSTRIP_COUNT = 8;
+
+/** Mosaic shows the featured video as its first tile, so it has no hero. */
+const HERO_VARIANT: Record<HomeLayout, HomeHeroVariant | null> = {
+  window: "window",
+  panorama: "panorama",
+  backdrop: "panel",
+  shelves: "window",
+  guide: "stacked",
+  mosaic: null,
+  theater: "theater",
+  list: "stacked",
+  drift: "panel",
+};
+
+function VideoBlock({
+  layout,
+  videos,
+  featuredFirst = false,
+}: {
+  layout: HomeLayout;
+  videos: UnifiedVideo[];
+  featuredFirst?: boolean;
+}) {
+  switch (layout) {
+    case "shelves":
+      return <VideoShelf videos={videos} />;
+    case "list":
+      return <VideoList videos={videos} />;
+    case "drift":
+      return <VideoDrift videos={videos} />;
+    case "mosaic":
+      return <HomeMosaic videos={videos} featuredFirst={featuredFirst} />;
+    default:
+      return <VideoGrid videos={videos} size="large" />;
+  }
+}
+
+function chunk<T>(items: T[], size: number): T[][] {
+  const rows: T[][] = [];
+  for (let i = 0; i < items.length; i += size)
+    rows.push(items.slice(i, i + size));
+  return rows;
+}
 const LOAD_MORE_SKELETON_KEYS = [
   "a",
   "b",
@@ -27,16 +91,6 @@ const LOAD_MORE_SKELETON_KEYS = [
   "g",
   "h",
   "i",
-] as const;
-const SHORTS_SKELETON_SLOT_KEYS = [
-  "a",
-  "b",
-  "c",
-  "d",
-  "e",
-  "f",
-  "g",
-  "h",
 ] as const;
 
 type HomeFeedClientProps = {
@@ -55,30 +109,37 @@ function dedupeVideos(videos: UnifiedVideo[]): UnifiedVideo[] {
   return out;
 }
 
-function HomeShortsShelfSkeletonInline({
-  slots,
-  shortWidthPx,
-}: {
-  slots: number;
-  shortWidthPx: number;
-}) {
+function WorkSkeletons({ keys }: { keys: readonly string[] }) {
   return (
-    <div className="space-y-4" aria-hidden>
-      <div className="h-7 w-24 animate-pulse rounded bg-[hsl(var(--muted)_/_0.45)]" />
-      <ul
-        className="flex w-full list-none flex-nowrap"
-        style={{ gap: LARGE_VIDEO_GRID_COLUMN_GAP_PX }}
-      >
-        {SHORTS_SKELETON_SLOT_KEYS.slice(0, Math.max(1, slots)).map((k) => (
-          <li
-            key={`initial-shorts-skeleton-${k}`}
-            className="shrink-0"
-            style={{ width: shortWidthPx }}
-          >
-            <div className="aspect-[9/16] w-full animate-pulse rounded-xl bg-[hsl(var(--muted)_/_0.45)]" />
-          </li>
-        ))}
-      </ul>
+    <ul className="ot-video-grid ot-video-grid--large" aria-hidden>
+      {keys.map((k) => (
+        <li key={`work-skeleton-${k}`} className="space-y-3.5">
+          <div className="aspect-video w-full animate-pulse rounded-[var(--radius-card)] bg-[hsl(var(--muted))]" />
+          <div className="space-y-2 pr-8">
+            <div className="h-3.5 w-11/12 bg-[hsl(var(--muted))]" />
+            <div className="h-3.5 w-3/5 bg-[hsl(var(--muted))]" />
+            <div className="h-3 w-2/5 bg-[hsl(var(--muted))]" />
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function NowShowingSkeleton() {
+  return (
+    <div
+      className="grid gap-7 lg:grid-cols-[minmax(0,2.1fr)_minmax(300px,1fr)] lg:items-end lg:gap-12"
+      aria-hidden
+    >
+      <div className="aspect-video w-full animate-pulse rounded-[var(--radius-card)] bg-[hsl(var(--muted))]" />
+      <div className="space-y-4 lg:pb-1">
+        <div className="h-3 w-24 bg-[hsl(var(--muted))]" />
+        <div className="h-8 w-full bg-[hsl(var(--muted))]" />
+        <div className="h-8 w-2/3 bg-[hsl(var(--muted))]" />
+        <div className="h-3.5 w-1/3 bg-[hsl(var(--muted))]" />
+        <div className="h-11 w-28 bg-[hsl(var(--muted))]" />
+      </div>
     </div>
   );
 }
@@ -86,15 +147,6 @@ function HomeShortsShelfSkeletonInline({
 export function HomeFeedClient({ region, isAuthed }: HomeFeedClientProps) {
   const { measureRef, columnCount, columnWidthPx, containerWidthPx } =
     useLargeVideoGridColumnCount();
-  const shortsShelfLayout = useMemo(
-    () =>
-      computeHomeShortsShelfLayout(
-        columnCount,
-        columnWidthPx,
-        containerWidthPx,
-      ),
-    [columnCount, columnWidthPx, containerWidthPx],
-  );
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const loadMoreInFlightRef = useRef(false);
   const sentinelWasVisibleRef = useRef(false);
@@ -181,88 +233,114 @@ export function HomeFeedClient({ region, isAuthed }: HomeFeedClientProps) {
     };
   }, [feed.hasNextPage, tryLoadMore]);
 
-  const subtitle = useMemo(() => {
-    if (!lastPage) return "";
+  const isPersonalized = lastPage?.kind === "personalized";
+  const roomIntro = useMemo(() => {
+    if (!lastPage) return null;
     if (lastPage.kind === "personalized") {
       return lastPage.coldStart
-        ? "Personalized feed — we are still learning what you like."
-        : "Based on the channels you watched recently (trending only fills a small share).";
+        ? "Still learning what you like. Every video you watch reshapes this room."
+        : "Selected on this server from the channels and topics you watch. Trending fills a small share.";
     }
-    const cat = lastPage.category;
-    const catLabel = cat ?? "general";
-    return `Trending ${lastPage.region} · ${catLabel}. ${
-      isAuthed
-        ? 'The "For You" tab contains recommendations.'
-        : "Sign in for a personalized feed."
-    }`;
+    const where = `Trending in ${lastPage.region}${
+      lastPage.category ? ` · ${lastPage.category}` : ""
+    }.`;
+    return isAuthed
+      ? `${where} Watch a few videos and this room starts following your taste.`
+      : `${where} Sign in to get a room selected from your own history.`;
   }, [lastPage, isAuthed]);
+
+  const storedLayout = useThemeStore((state) => state.homeLayout);
+  const hydrated = useHydrated();
+  const layout: HomeLayout =
+    hydrated && isHomeLayout(storedLayout) ? storedLayout : DEFAULT_HOME_LAYOUT;
+  const skyBehind = SKY_BEHIND_LAYOUTS.has(layout);
+  // With the sky behind the page, whole sections sit on panels (Backdrop);
+  // Drift floats each card on its own panel, so only headers get one.
+  const panelClass = layout === "backdrop" ? "ot-panel p-5 sm:p-8" : undefined;
+  const headerPanelClass =
+    layout === "drift" ? "ot-panel mb-8 p-5 sm:p-6 [&>header]:mb-0" : undefined;
+  // Standalone blocks (shorts, states, skeletons) need a panel whenever the sky is behind.
+  const blockPanelClass = skyBehind ? "ot-panel p-5 sm:p-8" : undefined;
 
   const [first, ...gridVideos] = merged;
   const isInitialLoading = feed.isPending && merged.length === 0;
   const isLoadingMore = feed.isFetchingNextPage;
 
   const excludeVideoIds = useMemo(() => merged.map((v) => v.videoId), [merged]);
-  const topCount = Math.min(gridVideos.length, 2 * columnCount);
-  const topVideos = gridVideos.slice(0, topCount);
-  const bottomVideos = gridVideos.slice(topCount);
+  const leadCount =
+    layout === "guide"
+      ? UP_NEXT_COUNT
+      : layout === "theater"
+        ? FILMSTRIP_COUNT
+        : 0;
+  const leadVideos = gridVideos.slice(0, leadCount);
+  const restVideos = gridVideos.slice(leadCount);
+  const topCount =
+    layout === "shelves"
+      ? SHELF_SIZE
+      : layout === "list"
+        ? 10
+        : layout === "mosaic"
+          ? 15
+          : Math.min(restVideos.length, 2 * columnCount);
+  const topVideos = restVideos.slice(0, topCount);
+  const bottomVideos = restVideos.slice(topCount);
+  const bottomRows =
+    layout === "shelves" ? chunk(bottomVideos, SHELF_SIZE) : [bottomVideos];
+  const heroVariant = HERO_VARIANT[layout];
+  const mainTitle = isPersonalized ? "For you" : "Trending";
+  const moreTitle = isPersonalized ? "More for you" : "More trending";
+  const reachedEnd =
+    !feed.hasNextPage && !isInitialLoading && merged.length > 0;
+  // Mosaic has no hero: its first tile is the featured video, so the room
+  // must render even when the feed holds that single video.
+  const showMainRoom =
+    restVideos.length > 0 || (layout === "mosaic" && Boolean(first));
 
   return (
-    <section className="space-y-6">
-      <div className="flex flex-col gap-3">
-        <p className="text-sm text-[hsl(var(--muted-foreground))]">
-          {subtitle || "Preparing your feed…"}
-        </p>
+    <div
+      className={cn(
+        "flex flex-col gap-18",
+        layout === "list" && "mx-auto w-full max-w-[960px]",
+      )}
+    >
+      {/* Off-screen probe that resolves the grid's real column count/width
+          (inside the same padding as panels in the Backdrop layout). */}
+      <div
+        className={cn("-mb-18 h-0", blockPanelClass && "px-5 sm:px-8")}
+        aria-hidden
+      >
+        <ul
+          ref={measureRef}
+          className="ot-video-grid ot-video-grid--large pointer-events-none invisible m-0 h-0 p-0"
+        />
       </div>
 
       {isInitialLoading ? (
-        <div className="space-y-6" aria-hidden>
-          <div className="relative mb-2 aspect-[21/8] max-h-[min(52vw,420px)] min-h-[200px] w-full overflow-hidden rounded-[20px] border border-[hsl(var(--border))] bg-[hsl(var(--muted)_/_0.35)] max-sm:aspect-[4/3] max-sm:max-h-none">
-            <div className="absolute inset-0 animate-pulse bg-[hsl(var(--muted)_/_0.5)]" />
-            <div className="absolute inset-x-0 bottom-0 space-y-3 p-6 sm:px-9 sm:pb-8">
-              <div className="h-4 w-36 animate-pulse rounded-full bg-white/20" />
-              <div className="h-7 w-4/5 animate-pulse rounded bg-white/20" />
-              <div className="h-7 w-2/3 animate-pulse rounded bg-white/15" />
-            </div>
+        <>
+          <div className={blockPanelClass}>
+            <NowShowingSkeleton />
           </div>
-          <ul className="ot-video-grid ot-video-grid--large">
-            {LOAD_MORE_SKELETON_KEYS.slice(0, 4).map((k) => (
-              <li key={`initial-skeleton-top-${k}`} className="space-y-3">
-                <div className="aspect-video w-full animate-pulse rounded-[var(--radius-card)] bg-[hsl(var(--muted)_/_0.45)]" />
-                <div className="flex gap-3">
-                  <div className="h-9 w-9 shrink-0 animate-pulse rounded-full bg-[hsl(var(--muted)_/_0.45)]" />
-                  <div className="min-w-0 flex-1 space-y-2 pt-1">
-                    <div className="h-3.5 w-11/12 animate-pulse rounded bg-[hsl(var(--muted)_/_0.45)]" />
-                    <div className="h-3.5 w-4/6 animate-pulse rounded bg-[hsl(var(--muted)_/_0.45)]" />
-                  </div>
-                </div>
-              </li>
-            ))}
-          </ul>
-          <HomeShortsShelfSkeletonInline
-            slots={shortsShelfLayout.displayCount}
-            shortWidthPx={shortsShelfLayout.shortWidthPx}
-          />
-          <ul className="ot-video-grid ot-video-grid--large">
-            {LOAD_MORE_SKELETON_KEYS.slice(4, 6).map((k) => (
-              <li key={`initial-skeleton-bottom-${k}`} className="space-y-3">
-                <div className="aspect-video w-full animate-pulse rounded-[var(--radius-card)] bg-[hsl(var(--muted)_/_0.45)]" />
-                <div className="flex gap-3">
-                  <div className="h-9 w-9 shrink-0 animate-pulse rounded-full bg-[hsl(var(--muted)_/_0.45)]" />
-                  <div className="min-w-0 flex-1 space-y-2 pt-1">
-                    <div className="h-3.5 w-11/12 animate-pulse rounded bg-[hsl(var(--muted)_/_0.45)]" />
-                    <div className="h-3.5 w-4/6 animate-pulse rounded bg-[hsl(var(--muted)_/_0.45)]" />
-                  </div>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </div>
+          <section aria-hidden className={blockPanelClass}>
+            <div className="mb-8 h-7 w-40 bg-[hsl(var(--muted))]" />
+            <WorkSkeletons keys={LOAD_MORE_SKELETON_KEYS.slice(0, 4)} />
+          </section>
+        </>
       ) : null}
 
       {feed.isError ? (
-        <div className="ot-surface-card flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <p className="text-sm text-[hsl(var(--destructive))]">
-            {feed.error.message || "Could not load the feed."}
+        <div
+          role="alert"
+          className={cn(
+            "flex flex-wrap items-center justify-between gap-4 border-y border-[hsl(var(--border))] py-5",
+            blockPanelClass,
+          )}
+        >
+          <p className="text-sm">
+            {feed.error.message || "Could not load the feed."}{" "}
+            <span className="text-[hsl(var(--muted-foreground))]">
+              The upstream instance may be slow or unreachable.
+            </span>
           </p>
           <Button
             type="button"
@@ -276,27 +354,51 @@ export function HomeFeedClient({ region, isAuthed }: HomeFeedClientProps) {
         </div>
       ) : null}
 
-      {first ? <HomeHero video={first} /> : null}
+      {first && layout === "guide" ? (
+        <div className="grid gap-10 lg:grid-cols-[minmax(0,1.7fr)_minmax(320px,1fr)]">
+          <HomeHero video={first} variant="stacked" />
+          <HomeUpNext videos={leadVideos} />
+        </div>
+      ) : first && heroVariant ? (
+        <HomeHero video={first} variant={heroVariant} />
+      ) : null}
 
-      {gridVideos.length > 0 ? (
+      {layout === "theater" && leadVideos.length > 0 ? (
+        <section aria-labelledby="filmstrip-title" className="-mt-10">
+          <h2
+            id="filmstrip-title"
+            className="mb-3 flex items-center gap-2.5 font-pixel text-sm uppercase tracking-wider"
+          >
+            Up next
+          </h2>
+          <VideoShelf
+            videos={leadVideos}
+            itemClassName="w-[clamp(220px,17vw,300px)]"
+          />
+        </section>
+      ) : null}
+
+      {showMainRoom ? (
         <>
-          <div className="flex flex-wrap items-baseline justify-between gap-4">
-            <h2 className="text-xl font-bold tracking-tight">
-              {lastPage?.kind === "personalized" ? "For You" : "Trending"}
-            </h2>
-            <span className="font-mono text-xs text-[hsl(var(--muted-foreground))]">
-              {merged.length} video{merged.length === 1 ? "" : "s"}
-            </span>
-          </div>
-          <div className="space-y-6">
-            <ul
-              ref={measureRef}
-              aria-hidden
-              className="ot-video-grid ot-video-grid--large pointer-events-none invisible m-0 h-0 p-0"
+          <section aria-labelledby="room-main" className={panelClass}>
+            <div className={headerPanelClass}>
+              <RoomHeader
+                id="room-main"
+                number={1}
+                title={mainTitle}
+                aside={`${merged.length} video${merged.length === 1 ? "" : "s"}`}
+                intro={roomIntro}
+              />
+            </div>
+            <VideoBlock
+              layout={layout}
+              videos={
+                layout === "mosaic" && first ? [first, ...topVideos] : topVideos
+              }
+              featuredFirst={layout === "mosaic"}
             />
-            {topVideos.length > 0 ? (
-              <VideoGrid videos={topVideos} size="large" />
-            ) : null}
+          </section>
+          <div className={cn(blockPanelClass, "empty:hidden")}>
             <HomeShortsShelf
               region={region}
               columnCount={columnCount}
@@ -304,49 +406,90 @@ export function HomeFeedClient({ region, isAuthed }: HomeFeedClientProps) {
               containerWidthPx={containerWidthPx}
               excludeVideoIds={excludeVideoIds}
             />
-            {bottomVideos.length > 0 ? (
-              <VideoGrid videos={bottomVideos} size="large" />
-            ) : null}
           </div>
+          {bottomRows.map((row, index) =>
+            row.length > 0 ? (
+              <section
+                key={row[0]?.videoId}
+                aria-labelledby={`room-more-${index}`}
+                className={panelClass}
+              >
+                <div className={headerPanelClass}>
+                  <RoomHeader
+                    id={`room-more-${index}`}
+                    number={3 + index}
+                    title={index === 0 ? moreTitle : "Keep exploring"}
+                  />
+                </div>
+                <VideoBlock layout={layout} videos={row} />
+              </section>
+            ) : null,
+          )}
         </>
       ) : first ? (
-        <p className="text-sm text-[hsl(var(--muted-foreground))]">
-          Scroll to load more rows.
-        </p>
-      ) : !isInitialLoading ? (
-        <p className="rounded-[var(--radius-card)] border border-dashed border-[hsl(var(--border))] bg-[hsl(var(--muted)_/_0.35)] py-14 text-center text-sm text-[hsl(var(--muted-foreground))]">
-          No videos for now.
-        </p>
+        feed.hasNextPage ? (
+          <p
+            className={cn(
+              "text-sm text-[hsl(var(--muted-foreground))]",
+              blockPanelClass,
+            )}
+          >
+            Scroll to load more rows.
+          </p>
+        ) : null
+      ) : !isInitialLoading && !feed.isError ? (
+        <div
+          className={cn(
+            "border-y border-[hsl(var(--border))] py-16 text-center",
+            blockPanelClass,
+          )}
+        >
+          <p className="text-sm font-semibold">Nothing to show yet.</p>
+          <p className="mt-1 text-sm text-[hsl(var(--muted-foreground))]">
+            The upstream instance returned no videos. Try{" "}
+            <Link href="/trending" className="underline underline-offset-2">
+              Explore
+            </Link>{" "}
+            or search for something.
+          </p>
+        </div>
       ) : null}
 
       {feed.hasNextPage ? (
-        <div ref={sentinelRef} className="h-4 w-full shrink-0" aria-hidden />
+        <div
+          ref={sentinelRef}
+          className="-mt-18 h-4 w-full shrink-0"
+          aria-hidden
+        />
       ) : null}
 
       {isLoadingMore ? (
-        <ul className="ot-video-grid ot-video-grid--large" aria-hidden>
-          {LOAD_MORE_SKELETON_KEYS.slice(0, LOAD_MORE_SKELETON_COUNT).map(
-            (k) => (
-              <li key={`skeleton-${k}`} className="space-y-3">
-                <div className="aspect-video w-full animate-pulse rounded-[var(--radius-card)] bg-[hsl(var(--muted)_/_0.45)]" />
-                <div className="flex gap-3">
-                  <div className="h-9 w-9 shrink-0 animate-pulse rounded-full bg-[hsl(var(--muted)_/_0.45)]" />
-                  <div className="min-w-0 flex-1 space-y-2 pt-1">
-                    <div className="h-3.5 w-11/12 animate-pulse rounded bg-[hsl(var(--muted)_/_0.45)]" />
-                    <div className="h-3.5 w-4/6 animate-pulse rounded bg-[hsl(var(--muted)_/_0.45)]" />
-                  </div>
-                </div>
-              </li>
-            ),
+        <div className={cn("-mt-8", blockPanelClass)} aria-live="polite">
+          <WorkSkeletons
+            keys={LOAD_MORE_SKELETON_KEYS.slice(0, LOAD_MORE_SKELETON_COUNT)}
+          />
+          <span className="sr-only">Loading more videos…</span>
+        </div>
+      ) : null}
+
+      {reachedEnd ? (
+        <p
+          className={cn(
+            "flex items-center gap-4 text-xs text-[hsl(var(--muted-foreground))]",
+            blockPanelClass,
           )}
-        </ul>
-      ) : null}
-
-      {isLoadingMore ? (
-        <p className="text-center text-xs text-[hsl(var(--muted-foreground))]">
-          Loading more…
+        >
+          <span className="h-px flex-1 bg-[hsl(var(--border))]" aria-hidden />
+          End of the feed.
+          <Link
+            href="/trending"
+            className="font-medium text-[hsl(var(--foreground))] underline underline-offset-2"
+          >
+            Explore trending
+          </Link>
+          <span className="h-px flex-1 bg-[hsl(var(--border))]" aria-hidden />
         </p>
       ) : null}
-    </section>
+    </div>
   );
 }

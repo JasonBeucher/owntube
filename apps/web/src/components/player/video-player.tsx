@@ -19,6 +19,7 @@ import type { SponsorBlockChromeProps } from "@/components/player/player-types";
 import { SplitBlock } from "@/components/player/split-block";
 import { VidstackBlock } from "@/components/player/vidstack-block";
 import {
+  consumeWatchQueueVideo,
   readWatchQueue,
   type WatchQueueItem,
   writeWatchQueue,
@@ -235,6 +236,13 @@ export function VideoPlayer({
       );
     };
   }, []);
+
+  // Watching a queued video (from the Up next list or anywhere else) takes it
+  // out of the queue; the mini player and Shorts only resume or browse.
+  useEffect(() => {
+    if (miniMode || shortsMode) return;
+    consumeWatchQueueVideo(videoId);
+  }, [miniMode, shortsMode, videoId]);
 
   useEffect(() => {
     try {

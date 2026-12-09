@@ -7,7 +7,8 @@ import { trpc } from "@/trpc/react";
 export function TakeoutImportPanel() {
   const [payloadJson, setPayloadJson] = useState("");
   const [payloadSubscriptionsCsv, setPayloadSubscriptionsCsv] = useState("");
-  const [replaceExisting, setReplaceExisting] = useState(false);
+  const [replaceHistory, setReplaceHistory] = useState(false);
+  const [replaceSubscriptions, setReplaceSubscriptions] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const utils = trpc.useUtils();
   const historyMutation = trpc.takeout.importHistory.useMutation({
@@ -76,8 +77,8 @@ export function TakeoutImportPanel() {
       <label className="flex items-center gap-2 text-sm">
         <input
           type="checkbox"
-          checked={replaceExisting}
-          onChange={(e) => setReplaceExisting(e.currentTarget.checked)}
+          checked={replaceHistory}
+          onChange={(e) => setReplaceHistory(e.currentTarget.checked)}
         />
         Replace existing history before import
       </label>
@@ -90,7 +91,12 @@ export function TakeoutImportPanel() {
       <Button
         type="button"
         disabled={!payloadJson.trim() || historyMutation.isPending}
-        onClick={() => historyMutation.mutate({ payloadJson, replaceExisting })}
+        onClick={() =>
+          historyMutation.mutate({
+            payloadJson,
+            replaceExisting: replaceHistory,
+          })
+        }
       >
         Import history
       </Button>
@@ -118,6 +124,14 @@ export function TakeoutImportPanel() {
         }
         className="block w-full text-sm"
       />
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={replaceSubscriptions}
+          onChange={(e) => setReplaceSubscriptions(e.currentTarget.checked)}
+        />
+        Replace existing subscriptions before import
+      </label>
       <textarea
         value={payloadSubscriptionsCsv}
         onChange={(e) => setPayloadSubscriptionsCsv(e.currentTarget.value)}
@@ -132,7 +146,7 @@ export function TakeoutImportPanel() {
         onClick={() =>
           subscriptionsMutation.mutate({
             payloadCsv: payloadSubscriptionsCsv,
-            replaceExisting,
+            replaceExisting: replaceSubscriptions,
           })
         }
       >

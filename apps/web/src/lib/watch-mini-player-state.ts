@@ -1,6 +1,12 @@
 "use client";
 
+/**
+ * Playback snapshot handed from the watch page to the mini player. Kept in
+ * sessionStorage: the hand-off only ever happens within one tab, and other
+ * tabs must not pick up (or keep re-seeking to) a video playing elsewhere.
+ */
 export const WATCH_MINI_STATE_KEY = "ot:watch-mini-state";
+/** Shared across tabs (localStorage): the user-level on/off setting. */
 export const WATCH_MINI_ENABLED_KEY = "ot:mini-player-enabled";
 
 export type WatchMiniPayload =
@@ -35,7 +41,7 @@ export type WatchMiniState = {
 
 export function readWatchMiniState(): WatchMiniState | null {
   try {
-    const raw = window.localStorage.getItem(WATCH_MINI_STATE_KEY);
+    const raw = window.sessionStorage.getItem(WATCH_MINI_STATE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as unknown;
     if (!parsed || typeof parsed !== "object") return null;
@@ -84,9 +90,12 @@ export function writeWatchMiniState(
   notify = true,
 ): void {
   try {
-    if (!state) window.localStorage.removeItem(WATCH_MINI_STATE_KEY);
+    if (!state) window.sessionStorage.removeItem(WATCH_MINI_STATE_KEY);
     else
-      window.localStorage.setItem(WATCH_MINI_STATE_KEY, JSON.stringify(state));
+      window.sessionStorage.setItem(
+        WATCH_MINI_STATE_KEY,
+        JSON.stringify(state),
+      );
     if (notify) window.dispatchEvent(new CustomEvent("ot:watch-mini-updated"));
   } catch {}
 }
@@ -103,7 +112,7 @@ export function readWatchMiniEnabled(defaultValue = true): boolean {
 export function writeWatchMiniEnabled(enabled: boolean): void {
   try {
     window.localStorage.setItem(WATCH_MINI_ENABLED_KEY, enabled ? "1" : "0");
-    if (!enabled) window.localStorage.removeItem(WATCH_MINI_STATE_KEY);
+    if (!enabled) window.sessionStorage.removeItem(WATCH_MINI_STATE_KEY);
     window.dispatchEvent(new CustomEvent("ot:watch-mini-updated"));
   } catch {}
 }

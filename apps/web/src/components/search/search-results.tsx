@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ChannelAvatarCircle } from "@/components/videos/channel-avatar-circle";
 import { VideoCard } from "@/components/videos/video-card";
+import { formatSubscribersLabel } from "@/lib/video-display";
 import { auth } from "@/server/auth";
 import { getDb } from "@/server/db/client";
 import { UpstreamUnavailableError } from "@/server/errors/upstream-unavailable";
@@ -210,7 +211,7 @@ export async function SearchResults({ query, sort }: SearchResultsProps) {
                       </p>
                       {c.subscriberCount ? (
                         <p className="text-xs text-[hsl(var(--muted-foreground))]">
-                          {c.subscriberCount.toLocaleString()} subscribers
+                          {formatSubscribersLabel(c.subscriberCount)}
                         </p>
                       ) : null}
                     </div>
@@ -247,7 +248,6 @@ export async function SearchResults({ query, sort }: SearchResultsProps) {
                       ? `/channel/${encodeURIComponent(v.channelId)}`
                       : undefined
                   }
-                  channelAvatarUrl={v.channelAvatarUrl}
                   thumbnailUrl={v.thumbnailUrl}
                   durationSeconds={v.durationSeconds}
                   isLive={v.isLive}

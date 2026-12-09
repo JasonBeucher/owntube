@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { defaultPlaybackQualitySchema } from "@/lib/default-playback-quality";
 import { sponsorBlockCategorySchema } from "@/lib/sponsorblock";
+import { VISUAL_THEMES } from "@/lib/theme-appearance";
 import {
   interactions,
   subscriptions,
@@ -25,7 +26,6 @@ import {
   getUserSettings,
   themeSchema,
   upsertUserSettings,
-  visualThemeSchema,
 } from "@/server/settings/profile";
 import { protectedProcedure, router } from "@/server/trpc/init";
 
@@ -34,7 +34,9 @@ const settingsPatchSchema = z.object({
   // inner `.default()` for absent keys, which made every partial update reset
   // theme/visualTheme to their defaults.
   theme: themeSchema.optional(),
-  visualTheme: visualThemeSchema.optional(),
+  // Strict on input: the stored-value fallback to the default sky
+  // (`visualThemeSchema`'s catch) must not turn a bad request into a reset.
+  visualTheme: z.enum(VISUAL_THEMES).optional(),
   pipedBaseUrl: z.string().max(512).optional(),
   invidiousBaseUrl: z.string().max(512).optional(),
   pipedBaseUrls: z.array(z.string().max(512)).max(8).optional(),
@@ -76,6 +78,10 @@ const exportPayloadSchema = z.object({
       /** Optional so pre-denormalization exports keep importing. */
       videoTitle: z.string().nullish(),
       channelName: z.string().nullish(),
+      /** Optional so exports made before these columns keep importing. */
+      positionSeconds: z.number().int().default(0),
+      videoDurationSeconds: z.number().int().default(0),
+      isShort: z.number().int().default(0),
     }),
   ),
   interactions: z.array(
@@ -212,6 +218,9 @@ export const settingsRouter = router({
         createdAt: watchHistory.createdAt,
         videoTitle: watchHistory.videoTitle,
         channelName: watchHistory.channelName,
+        positionSeconds: watchHistory.positionSeconds,
+        videoDurationSeconds: watchHistory.videoDurationSeconds,
+        isShort: watchHistory.isShort,
       })
       .from(watchHistory)
       .where(eq(watchHistory.userId, ctx.userId))
@@ -250,7 +259,7 @@ export const settingsRouter = router({
   importData: protectedProcedure
     .input(
       z.object({
-        replaceExisting: z.boolean().default(true),
+        replaceExisting: z.boolean().default(false),
         payloadJson: z.string().min(2),
       }),
     )
@@ -296,6 +305,9 @@ export const settingsRouter = router({
               createdAt: item.createdAt,
               videoTitle: item.videoTitle ?? null,
               channelName: item.channelName ?? null,
+              positionSeconds: item.positionSeconds,
+              videoDurationSeconds: item.videoDurationSeconds,
+              isShort: item.isShort,
             })
             .run();
         }

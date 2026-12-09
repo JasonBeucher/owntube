@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, JetBrains_Mono } from "next/font/google";
+import { Inter, JetBrains_Mono, Pixelify_Sans } from "next/font/google";
 import type { ReactNode } from "react";
 import { Providers } from "@/app/providers";
 import { UserNav } from "@/components/auth/user-nav";
@@ -8,9 +8,15 @@ import { FaviconInitScript } from "@/components/settings/favicon-init-script";
 import { AppShell } from "@/components/shell/app-shell";
 import { MobileAccountMenu } from "@/components/shell/mobile-account-menu";
 import { UiScale } from "@/components/shell/ui-scale";
+import { UpstreamOriginsScript } from "@/components/shell/upstream-origins-script";
 import { FAVICON_VERSION } from "@/lib/favicon";
 import { auth } from "@/server/auth";
 import "./globals.css";
+
+const pixelifySans = Pixelify_Sans({
+  variable: "--font-pixelify",
+  subsets: ["latin"],
+});
 
 const inter = Inter({
   variable: "--font-inter",
@@ -54,13 +60,17 @@ export default async function RootLayout({
   const isLoggedIn = Boolean(session?.user?.id);
 
   return (
-    <html lang="en" suppressHydrationWarning>
+    // Font variables live on <html> so tokens declared on :root can resolve them.
+    <html
+      lang="en"
+      suppressHydrationWarning
+      className={`${pixelifySans.variable} ${inter.variable} ${jetbrainsMono.variable}`}
+    >
       <head>
         <FaviconInitScript />
+        <UpstreamOriginsScript />
       </head>
-      <body
-        className={`${inter.variable} ${jetbrainsMono.variable} font-sans antialiased`}
-      >
+      <body className="font-sans antialiased">
         <Providers isLoggedIn={isLoggedIn}>
           <UiScale />
           <SwRegister />

@@ -9,10 +9,14 @@ import {
   SECONDARY_NAV,
   SIDEBAR_NAV,
 } from "@/components/shell/nav-config";
+import {
+  ShellMenuButton,
+  SIDEBAR_CLOSE_BUTTON_ID,
+} from "@/components/shell/shell-menu-button";
 import { SidebarSubscriptions } from "@/components/shell/sidebar-subscriptions";
 import { cn } from "@/lib/utils";
 
-const SHELL_SIDEBAR_WIDTH_PX = 228;
+const SHELL_SIDEBAR_WIDTH_PX = 232;
 
 type ShellSidebarProps = {
   open: boolean;
@@ -20,49 +24,32 @@ type ShellSidebarProps = {
   isLoggedIn: boolean;
 };
 
+/** Floor-plan directory: text-only rooms on the same wall as the content. */
 export function ShellSidebar({ open, onClose, isLoggedIn }: ShellSidebarProps) {
   const pathname = usePathname();
 
   return (
     <aside
       aria-hidden={!open}
+      inert={!open}
       style={{ width: open ? SHELL_SIDEBAR_WIDTH_PX : 0 }}
-      className={cn(
-        "ot-shell-sidebar hidden h-full shrink-0 flex-col overflow-hidden bg-[hsl(var(--sidebar))] transition-[width,border-color] duration-200 ease-out min-[901px]:flex",
-        open ? "border-r border-[hsl(var(--border))]" : "border-r-0",
-      )}
+      className="hidden h-full shrink-0 flex-col overflow-hidden transition-[width] duration-200 ease-out min-[901px]:flex"
     >
       <div
         className="flex h-full min-h-0 flex-col"
         style={{ width: SHELL_SIDEBAR_WIDTH_PX }}
       >
-        <div className="ot-shell-sidebar-header flex min-w-0 shrink-0 items-center gap-1.5 bg-[hsl(var(--sidebar))] px-3 pb-4 pt-5">
-          <button
-            type="button"
-            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--radius-shell)] text-[hsl(var(--muted-foreground))] hover:bg-[hsl(var(--accent))] hover:text-[hsl(var(--foreground))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--ring))]"
-            aria-label="Close menu"
+        <div className="flex h-16 shrink-0 items-center gap-2 pl-4 pr-3">
+          <ShellMenuButton
+            id={SIDEBAR_CLOSE_BUTTON_ID}
+            label="Close menu"
             onClick={onClose}
-          >
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              aria-hidden
-            >
-              <title>Menu</title>
-              <line x1="3" y1="6" x2="21" y2="6" />
-              <line x1="3" y1="12" x2="21" y2="12" />
-              <line x1="3" y1="18" x2="21" y2="18" />
-            </svg>
-          </button>
-          <BrandLogo compact tile className="min-w-0 shrink" />
+          />
+          <BrandLogo className="min-w-0" />
         </div>
 
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-2.5 pb-4 pt-3">
-          <nav className="flex flex-col gap-0.5">
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-6 pb-6 pt-6">
+          <nav aria-label="Main" className="flex flex-col">
             {SIDEBAR_NAV.map((n) => {
               const active = activeForPath(pathname, n.href, n.key);
               return (
@@ -75,10 +62,7 @@ export function ShellSidebar({ open, onClose, isLoggedIn }: ShellSidebarProps) {
                     active && "ot-shell-nav-link--active",
                   )}
                 >
-                  <span className="inline-flex h-5 w-5 shrink-0 [&_svg]:h-full [&_svg]:w-full">
-                    {active ? (n.iconActive ?? n.icon) : n.icon}
-                  </span>
-                  <span className="ot-shell-nav-label">{n.label}</span>
+                  <span className="min-w-0 flex-1 truncate">{n.label}</span>
                   {n.key === "friends" ? (
                     <FriendsUnseenBadge enabled={isLoggedIn} />
                   ) : null}
@@ -87,50 +71,43 @@ export function ShellSidebar({ open, onClose, isLoggedIn }: ShellSidebarProps) {
             })}
           </nav>
 
-          <div className="mx-2.5 my-3.5 h-px bg-[hsl(var(--border))]" />
-
-          <div className="flex flex-col gap-0.5">
-            {SECONDARY_NAV.map((n) => (
-              <Link
-                key={n.href}
-                href={n.href}
-                aria-current={pathname.startsWith(n.href) ? "page" : undefined}
-                className={cn(
-                  "ot-shell-nav-link",
-                  pathname.startsWith(n.href) && "ot-shell-nav-link--active",
-                )}
-              >
-                <span className="inline-flex h-5 w-5 shrink-0 [&_svg]:h-full [&_svg]:w-full">
-                  {n.icon}
-                </span>
-                <span className="ot-shell-nav-label">{n.label}</span>
-              </Link>
-            ))}
-          </div>
+          <nav
+            aria-label="Library"
+            className="mt-6 flex flex-col border-t border-[hsl(var(--border))] pt-6"
+          >
+            {SECONDARY_NAV.map((n) => {
+              const active = pathname.startsWith(n.href);
+              return (
+                <Link
+                  key={n.href}
+                  href={n.href}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "ot-shell-nav-link",
+                    active && "ot-shell-nav-link--active",
+                  )}
+                >
+                  {n.label}
+                </Link>
+              );
+            })}
+          </nav>
 
           {isLoggedIn ? (
-            <>
-              <div className="mx-2.5 my-3.5 h-px bg-[hsl(var(--border))]" />
-              <div>
-                <div className="px-3 pb-2 text-[11px] font-bold uppercase tracking-widest text-[hsl(var(--muted-foreground))]">
-                  Following
-                </div>
-                <div className="flex flex-col gap-0.5">
-                  <SidebarSubscriptions enabled={isLoggedIn} />
-                </div>
-              </div>
-            </>
+            <section
+              aria-label="Following"
+              className="mt-6 border-t border-[hsl(var(--border))] pt-6"
+            >
+              <h2 className="pb-3 text-xs font-semibold text-[hsl(var(--muted-foreground))]">
+                Following
+              </h2>
+              <SidebarSubscriptions enabled={isLoggedIn} />
+            </section>
           ) : null}
 
-          <div className="mt-auto border-t border-[hsl(var(--border))] px-3 pb-2 pt-4 text-xs text-[hsl(var(--muted-foreground))]">
-            <div className="flex items-center gap-2">
-              <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(34,197,94,0.5)]" />
-              <span>Feed from your instance</span>
-            </div>
-            <div className="ot-mono-data mt-1.5 text-[11px] text-[hsl(var(--muted-foreground))]">
-              owntube
-            </div>
-          </div>
+          <p className="mt-auto pt-8 text-xs leading-relaxed text-[hsl(var(--muted-foreground))]">
+            Selected on this server from your own history. No tracking.
+          </p>
         </div>
       </div>
     </aside>

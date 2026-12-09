@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { type ReactNode, useMemo } from "react";
+import { RoomHeader } from "@/components/ui/room-header";
 import { VideoCardShort } from "@/components/videos/video-card";
 import {
   computeHomeShortsShelfLayout,
@@ -80,8 +81,8 @@ function HomeShortsShelfSkeleton({
           className="shrink-0"
           style={{ width: shortWidthPx }}
         >
-          <div className="aspect-[9/16] w-full animate-pulse rounded-xl bg-[hsl(var(--muted)_/_0.45)]" />
-          <div className="mt-2 h-3.5 w-4/5 animate-pulse rounded bg-[hsl(var(--muted)_/_0.45)]" />
+          <div className="aspect-[9/16] w-full animate-pulse rounded-[var(--radius-card)] bg-[hsl(var(--muted))]" />
+          <div className="mt-3 h-3.5 w-4/5 bg-[hsl(var(--muted))]" />
         </li>
       ))}
     </HomeShortsShelfRow>
@@ -149,10 +150,8 @@ export function HomeShortsShelf({
 
   if (shortsQuery.isPending) {
     return (
-      <section className="space-y-4" aria-busy="true" aria-label="Shorts">
-        <div className="flex flex-wrap items-baseline justify-between gap-4">
-          <h2 className="text-xl font-bold tracking-tight">Shorts</h2>
-        </div>
+      <section aria-busy="true" aria-labelledby="room-shorts">
+        <RoomHeader id="room-shorts" number={2} title="Shorts" />
         <HomeShortsShelfSkeleton
           slots={displayCount}
           shortWidthPx={shortWidthPx}
@@ -166,16 +165,20 @@ export function HomeShortsShelf({
   }
 
   return (
-    <section className="space-y-4" aria-label="Shorts">
-      <div className="flex flex-wrap items-baseline justify-between gap-4">
-        <h2 className="text-xl font-bold tracking-tight">Shorts</h2>
-        <Link
-          href="/shorts"
-          className="text-sm font-medium text-[hsl(var(--primary))] underline-offset-4 hover:underline"
-        >
-          See all
-        </Link>
-      </div>
+    <section aria-labelledby="room-shorts">
+      <RoomHeader
+        id="room-shorts"
+        number={2}
+        title="Shorts"
+        aside={
+          <Link
+            href="/shorts"
+            className="font-medium text-[hsl(var(--foreground))] underline decoration-[hsl(var(--border))] underline-offset-4 hover:decoration-current"
+          >
+            Watch all Shorts
+          </Link>
+        }
+      />
       <HomeShortsShelfRow>
         {videos.map((v) => (
           <li

@@ -45,7 +45,7 @@ export function MobileAccountSheet({
         aria-label="Account menu"
       >
         {isLoggedIn ? (
-          <span className="flex h-6 w-6 items-center justify-center rounded-full ot-brand-gradient text-[11px] font-bold text-white">
+          <span className="flex h-6 w-6 items-center justify-center rounded-full ot-brand-gradient text-[11px] font-bold">
             {initial}
           </span>
         ) : (
@@ -76,14 +76,14 @@ export function MobileAccountSheet({
             onClick={() => setOpen(false)}
             className="absolute inset-0 bg-black/50 [animation:ot-fade-in_0.15s_ease-out]"
           />
-          <div className="absolute inset-x-0 bottom-0 max-h-[80dvh] overflow-y-auto rounded-t-[20px] border-t border-[hsl(var(--border))] bg-[hsl(var(--card))] pb-[env(safe-area-inset-bottom)] shadow-2xl [animation:ot-fade-slide_0.16s_ease-out]">
+          <div className="absolute inset-x-0 bottom-0 max-h-[80dvh] overflow-y-auto border-t border-[hsl(var(--border))] bg-[hsl(var(--card))] pb-[env(safe-area-inset-bottom)] shadow-2xl [animation:ot-fade-slide_0.16s_ease-out]">
             <div className="flex justify-center pt-2.5">
               <span className="h-1 w-10 rounded-full bg-[hsl(var(--border))]" />
             </div>
 
             {isLoggedIn ? (
               <div className="flex items-center gap-3 border-b border-[hsl(var(--border))] px-4 py-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full ot-brand-gradient text-base font-bold text-white">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full ot-brand-gradient text-base font-bold">
                   {initial}
                 </span>
                 <div className="min-w-0">

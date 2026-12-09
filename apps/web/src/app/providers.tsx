@@ -1,10 +1,9 @@
 "use client";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { httpBatchLink } from "@trpc/client";
+import { httpBatchStreamLink } from "@trpc/client";
 import { useState } from "react";
 import superjson from "superjson";
-import { FaviconSync } from "@/components/settings/favicon-sync";
 import { MiniPlayerSync } from "@/components/settings/mini-player-sync";
 import { SponsorBlockSync } from "@/components/settings/sponsorblock-sync";
 import { ThemeSync } from "@/components/settings/theme-sync";
@@ -40,9 +39,15 @@ export function Providers({
   const [trpcClient] = useState(() =>
     trpc.createClient({
       links: [
-        httpBatchLink({
+        // Streamed batches resolve each call as soon as it is ready, so fast
+        // reads (subscription state, likes) don't wait on slow upstream calls
+        // (comments, SponsorBlock) batched with them.
+        httpBatchStreamLink({
           url: `${getBaseUrl()}/api/trpc`,
           transformer: superjson,
+          // Long inputs (Shorts exclusion lists) would otherwise build GET URLs
+          // past what proxies accept; past this length batches split.
+          maxURLLength: 2083,
         }),
       ],
     }),
@@ -51,8 +56,7 @@ export function Providers({
   return (
     <trpc.Provider client={trpcClient} queryClient={queryClient}>
       <QueryClientProvider client={queryClient}>
-        <ThemeSync />
-        <FaviconSync />
+        <ThemeSync accountSync={isLoggedIn} />
         <MiniPlayerSync enabled={isLoggedIn} />
         <SponsorBlockSync enabled={isLoggedIn} />
         {children}

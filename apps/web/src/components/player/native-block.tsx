@@ -95,10 +95,13 @@ export function NativeMuxedBlock({
     window.setTimeout(() => onPlaybackError(), 0);
   }, [onPlaybackError]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reactKey/startAtSeconds reset the one-shot initial seek latch for a new native source.
+  // Mini mode only seeds the first seek: later startAtSeconds values come from
+  // snapshot reloads and must not jump playback back.
+  const seekLatchStartAt = miniMode ? undefined : startAtSeconds;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reactKey/seekLatchStartAt reset the one-shot initial seek latch for a new native source.
   useEffect(() => {
     initialSeekAppliedRef.current = false;
-  }, [reactKey, startAtSeconds]);
+  }, [reactKey, seekLatchStartAt]);
 
   const adapter = useNativeAdapter({
     videoRef,

@@ -2,281 +2,170 @@
 @import "vidstack/styles/defaults.css";
 @import "vidstack/styles/community-skin/video.css";
 
+/* Night is the only dark sky: `dark:` utilities follow it, not the OS setting. */
+@custom-variant dark (&:where([data-visual-theme="night"], [data-visual-theme="night"] *));
+
+/*
+ * owntube UI — pixel sky. Flat, square, light pages; the sky shows up as
+ * hard-stepped color bands with dithered edges and drifting pixel clouds.
+ * One palette per time of day (html[data-visual-theme]); UI tokens are HSL
+ * triplets used as hsl(var(--token)), sky colors are plain CSS colors.
+ */
 :root {
-  --background: 0 0% 98%;
-  --foreground: 0 0% 9%;
+  --primary: var(--brand);
+  --ring: var(--brand);
+  --radius-card: 0px;
+  --radius-shell: 0px;
+  /* Duration plates stay dark in every variant. */
+  --plate: 228 40% 8%;
+  --plate-foreground: 0 0% 98%;
+  --sky-bands: linear-gradient(
+    180deg,
+    var(--sky-1) 0 16.66%,
+    var(--sky-2) 0 33.33%,
+    var(--sky-3) 0 50%,
+    var(--sky-4) 0 66.66%,
+    var(--sky-5) 0 83.33%,
+    var(--sky-6) 0
+  );
+  --sky-steps: linear-gradient(
+    90deg,
+    var(--sky-1) 0 16.66%,
+    var(--sky-2) 0 33.33%,
+    var(--sky-3) 0 50%,
+    var(--sky-4) 0 66.66%,
+    var(--sky-5) 0 83.33%,
+    var(--sky-6) 0
+  );
+}
+
+:root,
+:root[data-visual-theme="day"] {
+  --background: 216 100% 98%;
+  --foreground: 222 55% 12%;
   --card: 0 0% 100%;
-  --card-foreground: 0 0% 9%;
-  --muted: 0 0% 94%;
-  --muted-foreground: 0 0% 40%;
-  --accent: 0 0% 94%;
-  --accent-foreground: 0 0% 9%;
-  --brand: 350 90% 58%;
-  --primary: var(--brand);
+  --card-foreground: 222 55% 12%;
+  --muted: 214 70% 94%;
+  --muted-foreground: 220 22% 38%;
+  --accent: 214 70% 94%;
+  --accent-foreground: 222 55% 12%;
+  --secondary: 214 70% 94%;
+  --secondary-foreground: 222 55% 12%;
+  --brand: 218 74% 47%;
   --primary-foreground: 0 0% 100%;
-  --secondary: 0 0% 94%;
-  --secondary-foreground: 0 0% 9%;
-  --destructive: 0 72% 42%;
-  --border: 0 0% 88%;
-  --ring: var(--brand);
-  --radius: 0.625rem;
-  --radius-shell: 0.625rem;
-  --radius-card: 0.875rem;
-  --sidebar: 0 0% 96%;
-  --surface-border: 0 0% 0% / 0.1;
-  --shadow-card-hover: 0 20px 40px rgb(0 0 0 / 0.15);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not(.light) {
-    --background: 240 5% 4%;
-    --foreground: 0 0% 96%;
-    --card: 240 4% 7%;
-    --card-foreground: 0 0% 96%;
-    --muted: 240 4% 12%;
-    --muted-foreground: 0 0% 64%;
-    --accent: 240 4% 12%;
-    --accent-foreground: 0 0% 96%;
-    --brand: 350 90% 58%;
-    --primary: var(--brand);
-    --primary-foreground: 0 0% 100%;
-    --secondary: 240 4% 12%;
-    --secondary-foreground: 0 0% 96%;
-    --destructive: 0 91% 71%;
-    --border: 240 3% 14%;
-    --ring: var(--brand);
-    --sidebar: 240 5% 5%;
-    --surface-border: 0 0% 100% / 0.12;
-    --shadow-card-hover: 0 20px 40px rgb(0 0 0 / 0.45);
-  }
-}
-
-:root.dark {
-  --background: 240 5% 4%;
-  --foreground: 0 0% 96%;
-  --card: 240 4% 7%;
-  --card-foreground: 0 0% 96%;
-  --muted: 240 4% 12%;
-  --muted-foreground: 0 0% 64%;
-  --accent: 240 4% 12%;
-  --accent-foreground: 0 0% 96%;
-  --brand: 350 90% 58%;
-  --primary: var(--brand);
-  --primary-foreground: 0 0% 100%;
-  --secondary: 240 4% 12%;
-  --secondary-foreground: 0 0% 96%;
-  --destructive: 0 91% 71%;
-  --border: 240 3% 14%;
-  --ring: var(--brand);
-  --sidebar: 240 5% 5%;
-  --surface-border: 0 0% 100% / 0.12;
-  --shadow-card-hover: 0 20px 40px rgb(0 0 0 / 0.45);
-}
-
-:root.light {
-  --background: 0 0% 98%;
-  --foreground: 0 0% 9%;
-  --card: 0 0% 100%;
-  --card-foreground: 0 0% 9%;
-  --muted: 0 0% 94%;
-  --muted-foreground: 0 0% 40%;
-  --accent: 0 0% 94%;
-  --accent-foreground: 0 0% 9%;
-  --brand: 350 90% 58%;
-  --primary: var(--brand);
-  --primary-foreground: 0 0% 100%;
-  --secondary: 0 0% 94%;
-  --secondary-foreground: 0 0% 9%;
-  --destructive: 0 72% 42%;
-  --border: 0 0% 88%;
-  --ring: var(--brand);
-  --sidebar: 0 0% 96%;
-  --surface-border: 0 0% 0% / 0.1;
-  --shadow-card-hover: 0 20px 40px rgb(0 0 0 / 0.15);
-}
-
-:root[data-visual-theme="terminal"] {
-  --background: 43 28% 89%;
-  --foreground: 150 4% 9%;
-  --card: 38 48% 94%;
-  --card-foreground: 150 4% 9%;
-  --muted: 42 28% 86%;
-  --muted-foreground: 156 4% 37%;
-  --accent: 42 25% 82%;
-  --accent-foreground: 150 4% 9%;
-  --brand: 1 100% 67%;
-  --primary: var(--brand);
-  --primary-foreground: 180 9% 3%;
-  --secondary: 42 25% 82%;
-  --secondary-foreground: 150 4% 9%;
-  --destructive: 0 72% 42%;
-  --border: 42 13% 75%;
-  --ring: var(--brand);
-  --radius: 0.25rem;
-  --radius-shell: 0.125rem;
-  --radius-card: 0.25rem;
-  --sidebar: 42 31% 87%;
-  --surface-border: 42 13% 75%;
-  --shadow-card-hover: 0 18px 0 hsl(180 9% 3% / 0.12);
+  --destructive: 0 72% 44%;
+  --border: 216 40% 86%;
+  --sky-1: #2f6fde;
+  --sky-2: #3d82ea;
+  --sky-3: #4f95f2;
+  --sky-4: #64a8f7;
+  --sky-5: #7dbcfb;
+  --sky-6: #a6d4fd;
+  --sky-cloud: #ffffff;
+  --sky-cloud-shade: #cfe3f7;
+  --sky-sun: #ffd84a;
+  --sky-moon: #fff6c8;
+  --sky-star: #ffffff;
   color-scheme: light;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root[data-visual-theme="terminal"]:not(.light) {
-    --background: 180 7% 3%;
-    --foreground: 39 37% 93%;
-    --card: 180 10% 6%;
-    --card-foreground: 39 37% 93%;
-    --muted: 180 10% 8%;
-    --muted-foreground: 50 7% 64%;
-    --accent: 180 10% 12%;
-    --accent-foreground: 39 37% 93%;
-    --brand: 1 100% 67%;
-    --primary: var(--brand);
-    --primary-foreground: 180 9% 3%;
-    --secondary: 180 10% 8%;
-    --secondary-foreground: 39 37% 93%;
-    --destructive: 0 91% 71%;
-    --border: 180 8% 17%;
-    --ring: var(--brand);
-    --radius: 0.25rem;
-    --radius-shell: 0.125rem;
-    --radius-card: 0.25rem;
-    --sidebar: 180 10% 4%;
-    --surface-border: 180 8% 17%;
-    --shadow-card-hover: 0 18px 0 hsl(0 0% 0% / 0.3);
-    color-scheme: dark;
-  }
-}
-
-:root.light[data-visual-theme="terminal"] {
-  --background: 43 28% 89%;
-  --foreground: 150 4% 9%;
-  --card: 38 48% 94%;
-  --card-foreground: 150 4% 9%;
-  --muted: 42 28% 86%;
-  --muted-foreground: 156 4% 37%;
-  --accent: 42 25% 82%;
-  --accent-foreground: 150 4% 9%;
-  --brand: 1 100% 67%;
-  --primary: var(--brand);
-  --primary-foreground: 180 9% 3%;
-  --secondary: 42 25% 82%;
-  --secondary-foreground: 150 4% 9%;
+:root[data-visual-theme="sunset"] {
+  --background: 30 100% 97%;
+  --foreground: 270 45% 14%;
+  --card: 0 0% 100%;
+  --card-foreground: 270 45% 14%;
+  --muted: 24 80% 93%;
+  --muted-foreground: 290 15% 38%;
+  --accent: 24 80% 93%;
+  --accent-foreground: 270 45% 14%;
+  --secondary: 24 80% 93%;
+  --secondary-foreground: 270 45% 14%;
+  --brand: 7 62% 48%;
+  --primary-foreground: 0 0% 100%;
   --destructive: 0 72% 42%;
-  --border: 42 13% 75%;
-  --ring: var(--brand);
-  --radius: 0.25rem;
-  --radius-shell: 0.125rem;
-  --radius-card: 0.25rem;
-  --sidebar: 42 31% 87%;
-  --surface-border: 42 13% 75%;
-  --shadow-card-hover: 0 18px 0 hsl(180 9% 3% / 0.12);
+  --border: 20 45% 86%;
+  --sky-1: #2b1b4d;
+  --sky-2: #4a2266;
+  --sky-3: #7a2b72;
+  --sky-4: #b8406f;
+  --sky-5: #ee6a5a;
+  --sky-6: #ffa255;
+  --sky-cloud: #ffc6a8;
+  --sky-cloud-shade: #e88a8a;
+  --sky-sun: #ffd36b;
+  --sky-moon: #fff0c8;
+  --sky-star: #ffe9d6;
   color-scheme: light;
 }
 
-:root.dark[data-visual-theme="terminal"] {
-  --background: 180 7% 3%;
-  --foreground: 39 37% 93%;
-  --card: 180 10% 6%;
-  --card-foreground: 39 37% 93%;
-  --muted: 180 10% 8%;
-  --muted-foreground: 50 7% 64%;
-  --accent: 180 10% 12%;
-  --accent-foreground: 39 37% 93%;
-  --brand: 1 100% 67%;
-  --primary: var(--brand);
-  --primary-foreground: 180 9% 3%;
-  --secondary: 180 10% 8%;
-  --secondary-foreground: 39 37% 93%;
-  --destructive: 0 91% 71%;
-  --border: 180 8% 17%;
-  --ring: var(--brand);
-  --radius: 0.25rem;
-  --radius-shell: 0.125rem;
-  --radius-card: 0.25rem;
-  --sidebar: 180 10% 4%;
-  --surface-border: 180 8% 17%;
-  --shadow-card-hover: 0 18px 0 hsl(0 0% 0% / 0.3);
+:root[data-visual-theme="night"] {
+  --background: 230 55% 7%;
+  --foreground: 228 100% 95%;
+  --card: 230 45% 11%;
+  --card-foreground: 228 100% 95%;
+  --muted: 230 40% 15%;
+  --muted-foreground: 230 30% 74%;
+  --accent: 230 40% 15%;
+  --accent-foreground: 228 100% 95%;
+  --secondary: 230 40% 15%;
+  --secondary-foreground: 228 100% 95%;
+  --brand: 187 100% 75%;
+  --primary-foreground: 230 60% 7%;
+  --destructive: 0 90% 70%;
+  --border: 230 35% 21%;
+  --sky-1: #070b1e;
+  --sky-2: #0b1230;
+  --sky-3: #101a42;
+  --sky-4: #162456;
+  --sky-5: #1d2f6b;
+  --sky-6: #263b80;
+  --sky-cloud: #3a4a8a;
+  --sky-cloud-shade: #2a3670;
+  --sky-sun: #ffd84a;
+  --sky-moon: #f3f0d0;
+  --sky-star: #ffffff;
   color-scheme: dark;
 }
 
-/* Sky: cloud-painting palette — deep navy depths, cool white highlights, a
-   luminous break-in-the-cloud blue as the accent. Radii stay wide and soft to
-   echo the brushwork. No `:root.light[...]` block is needed: the base block is
-   already the light palette, and the dark ones override it. */
-:root[data-visual-theme="sky"] {
-  --background: 205 42% 96%;
-  --foreground: 216 45% 13%;
+:root[data-visual-theme="dawn"] {
+  --background: 280 100% 98%;
+  --foreground: 250 35% 18%;
   --card: 0 0% 100%;
-  --card-foreground: 216 45% 13%;
-  --muted: 205 32% 91%;
-  --muted-foreground: 214 18% 40%;
-  --accent: 205 34% 88%;
-  --accent-foreground: 216 45% 13%;
-  --brand: 208 82% 42%;
-  --primary: var(--brand);
+  --card-foreground: 250 35% 18%;
+  --muted: 275 60% 95%;
+  --muted-foreground: 255 15% 42%;
+  --accent: 275 60% 95%;
+  --accent-foreground: 250 35% 18%;
+  --secondary: 275 60% 95%;
+  --secondary-foreground: 250 35% 18%;
+  --brand: 250 60% 56%;
   --primary-foreground: 0 0% 100%;
-  --secondary: 205 34% 88%;
-  --secondary-foreground: 216 45% 13%;
-  --destructive: 0 72% 42%;
-  --border: 208 28% 84%;
-  --ring: var(--brand);
-  --radius: 1rem;
-  --radius-shell: 0.875rem;
-  --radius-card: 1.25rem;
-  --sidebar: 205 38% 93%;
-  --surface-border: 208 28% 82%;
-  --shadow-card-hover: 0 22px 44px -20px hsl(214 50% 30% / 0.3);
+  --destructive: 0 72% 44%;
+  --border: 270 35% 88%;
+  --sky-1: #6b7fd6;
+  --sky-2: #8f8fe0;
+  --sky-3: #b49be0;
+  --sky-4: #d9a6d6;
+  --sky-5: #f5b8c4;
+  --sky-6: #ffd6be;
+  --sky-cloud: #fff4f6;
+  --sky-cloud-shade: #e9c6d8;
+  --sky-sun: #fff0a8;
+  --sky-moon: #fff6dc;
+  --sky-star: #ffffff;
   color-scheme: light;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root[data-visual-theme="sky"]:not(.light) {
-    --background: 216 58% 7%;
-    --foreground: 210 40% 96%;
-    --card: 215 42% 11%;
-    --card-foreground: 210 40% 96%;
-    --muted: 215 33% 15%;
-    --muted-foreground: 211 28% 68%;
-    --accent: 215 33% 17%;
-    --accent-foreground: 210 40% 96%;
-    --brand: 204 88% 64%;
-    --primary: var(--brand);
-    --primary-foreground: 216 58% 8%;
-    --secondary: 215 33% 15%;
-    --secondary-foreground: 210 40% 96%;
-    --destructive: 0 84% 68%;
-    --border: 214 30% 19%;
-    --ring: var(--brand);
-    --sidebar: 216 55% 5%;
-    --surface-border: 210 40% 96% / 0.1;
-    --shadow-card-hover: 0 24px 48px -20px hsl(214 70% 3% / 0.75);
-    color-scheme: dark;
-  }
-}
-
-:root.dark[data-visual-theme="sky"] {
-  --background: 216 58% 7%;
-  --foreground: 210 40% 96%;
-  --card: 215 42% 11%;
-  --card-foreground: 210 40% 96%;
-  --muted: 215 33% 15%;
-  --muted-foreground: 211 28% 68%;
-  --accent: 215 33% 17%;
-  --accent-foreground: 210 40% 96%;
-  --brand: 204 88% 64%;
-  --primary: var(--brand);
-  --primary-foreground: 216 58% 8%;
-  --secondary: 215 33% 15%;
-  --secondary-foreground: 210 40% 96%;
-  --destructive: 0 84% 68%;
-  --border: 214 30% 19%;
-  --ring: var(--brand);
-  --sidebar: 216 55% 5%;
-  --surface-border: 210 40% 96% / 0.1;
-  --shadow-card-hover: 0 24px 48px -20px hsl(214 70% 3% / 0.75);
-  color-scheme: dark;
+/* Square corners everywhere (pixel sky); only rounded-full keeps circles. */
+@theme {
+  --radius-xs: 0px;
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+  --radius-2xl: 0px;
+  --radius-3xl: 0px;
+  --radius-4xl: 0px;
 }
 
 @theme inline {
@@ -284,372 +173,289 @@
   --color-foreground: hsl(var(--foreground));
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
+  --font-pixel: var(--font-pixelify), ui-monospace, monospace;
 }
 
-::selection {
-  background: hsl(var(--brand));
-  color: #fff;
-}
+@layer base {
+  ::selection {
+    background: hsl(var(--primary));
+    color: hsl(var(--primary-foreground));
+  }
 
-.ot-brand-gradient {
-  background: hsl(var(--primary));
-}
+  body {
+    background: hsl(var(--background));
+    color: hsl(var(--foreground));
+  }
 
-.ot-brand-gradient-text {
-  color: hsl(var(--primary));
-}
-
-.ot-brand-shadow {
-  box-shadow: 0 4px 12px hsl(var(--brand) / 0.3);
-}
-
-.ot-brand-mark-terminal {
-  display: none;
-}
-
-.ot-brand-pixel-ink {
-  fill: hsl(var(--primary-foreground));
-}
-
-.ot-brand-pixel-accent {
-  fill: hsl(var(--primary));
-}
-
-.ot-shell-nav-link {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 0.875rem;
-  border-radius: var(--radius-shell);
-  padding: 0.625rem 0.75rem;
-  font-size: 0.875rem;
-  font-weight: 500;
-  transition:
-    color 0.15s ease,
-    background-color 0.15s ease;
-  color: hsl(var(--foreground));
-}
-
-.ot-shell-nav-link:hover {
-  background: hsl(var(--accent));
-}
-
-.ot-shell-nav-link:focus-visible {
-  outline: 2px solid hsl(var(--ring));
-  outline-offset: -2px;
-}
-
-.ot-shell-nav-link--active {
-  background: hsl(var(--primary) / 0.12);
-  font-weight: 600;
-  color: hsl(var(--primary));
-}
-
-.ot-shell-nav-link--active .ot-shell-nav-label::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -0.125rem;
-  height: 2px;
-  border-radius: 9999px;
-  background: hsl(var(--foreground));
-}
-
-.ot-shell-nav-label {
-  position: relative;
-}
-
-.ot-surface-card {
-  border-radius: var(--radius-card);
-  border: 1px solid hsl(var(--surface-border));
-  background: hsl(var(--card));
-}
-
-.ot-mono-data {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-}
-
-body {
-  background: hsl(var(--background));
-  color: hsl(var(--foreground));
-}
-
-:root[data-visual-theme="terminal"] .ot-app-shell {
-  background:
-    linear-gradient(hsl(var(--border) / 0.38) 1px, transparent 1px),
-    linear-gradient(90deg, hsl(var(--border) / 0.38) 1px, transparent 1px),
-    hsl(var(--background));
-  background-size: 64px 64px;
-}
-
-:root[data-visual-theme="terminal"] .ot-shell-topbar {
-  border-bottom-color: hsl(var(--border));
-  background: hsl(var(--background) / 0.96);
-  backdrop-filter: none;
-}
-
-:root[data-visual-theme="terminal"] .ot-brand-link {
-  border-radius: var(--radius-shell);
-}
-
-:root[data-visual-theme="terminal"] .ot-brand-word {
-  color: hsl(var(--foreground));
-  font-weight: 800;
-  text-transform: lowercase;
-}
-
-:root[data-visual-theme="terminal"] .ot-brand-mark-default {
-  display: none;
-}
-
-:root[data-visual-theme="terminal"] .ot-brand-mark-terminal {
-  display: inline;
-}
-
-:root[data-visual-theme="terminal"] .ot-brand-mark-tile {
-  shape-rendering: crispEdges;
-}
-
-:root[data-visual-theme="terminal"] .ot-brand-mark-tile-bg {
-  display: none;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root[data-visual-theme="terminal"]:not(.light) .ot-brand-pixel-ink {
-    fill: hsl(var(--foreground));
+  :focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
   }
 }
 
-:root.dark[data-visual-theme="terminal"] .ot-brand-pixel-ink {
-  fill: hsl(var(--foreground));
-}
+@layer components {
+  /* Legacy names kept so un-migrated screens follow the active palette. */
+  .ot-brand-gradient {
+    background: hsl(var(--primary));
+    color: hsl(var(--primary-foreground));
+  }
 
-:root[data-visual-theme="terminal"] .ot-brand-mark-tile-border {
-  display: none;
-}
+  .ot-brand-shadow {
+    box-shadow: none;
+  }
 
-:root[data-visual-theme="terminal"] .ot-shell-sidebar,
-:root[data-visual-theme="terminal"] .ot-shell-sidebar-header {
-  background: hsl(var(--sidebar) / 0.94);
-}
+  .ot-surface-card {
+    border: 1px solid hsl(var(--border));
+    background: hsl(var(--card));
+  }
 
-:root[data-visual-theme="terminal"] .ot-surface-card {
-  border-color: hsl(var(--border));
-  box-shadow: none;
-}
+  .ot-mono-data {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
 
-:root[data-visual-theme="terminal"] .ot-brand-shadow {
-  box-shadow: none;
-}
+  /* Square "you are here" block shared by nav, kickers and credit lines. */
+  .ot-marker {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    flex-shrink: 0;
+    background: hsl(var(--primary));
+  }
 
-:root[data-visual-theme="terminal"] .ot-theme-toggle {
-  border: 1px solid hsl(var(--border));
-  background: hsl(var(--card));
-}
+  .ot-shell-nav-link {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.4375rem 0.75rem 0.4375rem 0;
+    font-size: 0.9375rem;
+    font-weight: 500;
+    color: hsl(var(--muted-foreground));
+    transition: color 0.15s ease;
+  }
 
-:root[data-visual-theme="terminal"] .ot-shell-nav-link {
-  border: 1px solid transparent;
-  background: transparent;
-  text-transform: lowercase;
-  transition:
-    color 0.12s steps(2, end),
-    border-color 0.12s steps(2, end),
-    background-color 0.12s steps(2, end);
-}
+  .ot-shell-nav-link::before {
+    content: "";
+    width: 8px;
+    height: 8px;
+    flex-shrink: 0;
+    background: transparent;
+  }
 
-:root[data-visual-theme="terminal"] .ot-shell-nav-link svg,
-:root[data-visual-theme="terminal"] .ot-shell-bottom-nav-link svg,
-:root[data-visual-theme="terminal"] .ot-theme-toggle svg {
-  shape-rendering: crispEdges;
-  stroke-linecap: square;
-  stroke-linejoin: miter;
-}
+  .ot-shell-nav-link:hover {
+    color: hsl(var(--foreground));
+  }
 
-:root[data-visual-theme="terminal"] .ot-shell-nav-link:hover,
-:root[data-visual-theme="terminal"] .ot-shell-nav-link--active {
-  border-color: hsl(var(--primary));
-  background: hsl(var(--card));
-}
+  .ot-shell-nav-link--active {
+    color: hsl(var(--foreground));
+    font-weight: 700;
+  }
 
-:root[data-visual-theme="terminal"]
-  .ot-shell-nav-link--active
-  .ot-shell-nav-label::after {
-  background: hsl(var(--primary));
-}
+  .ot-shell-nav-link--active::before {
+    background: hsl(var(--primary));
+  }
 
-:root[data-visual-theme="terminal"] .ot-topbar-search-form {
-  position: relative;
-  min-height: 3rem;
-  gap: 0.625rem;
-  border-color: hsl(var(--border));
-  background: hsl(var(--card));
-  box-shadow: none;
-}
+  /* Titles clamp to 2 lines without reserving empty line space. */
+  .ot-video-card-title {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    min-height: 0;
+  }
 
-:root[data-visual-theme="terminal"] .ot-topbar-search-form::before {
-  content: ">";
-  display: grid;
-  width: 1rem;
-  place-items: center;
-  color: hsl(var(--primary));
-  font-family: var(--font-mono);
-  font-size: 0.95rem;
-  font-weight: 800;
-  line-height: 1;
-}
-
-:root[data-visual-theme="terminal"] .ot-topbar-search-form::after {
-  position: absolute;
-  inset: 3px;
-  pointer-events: none;
-  border: 1px solid transparent;
-  content: "";
-}
-
-:root[data-visual-theme="terminal"] .ot-topbar-search-form:focus-within {
-  border-color: hsl(var(--primary));
-  background: hsl(var(--card));
-}
-
-:root[data-visual-theme="terminal"] .ot-topbar-search-form:focus-within::after {
-  border-color: hsl(var(--primary) / 0.6);
-}
-
-:root[data-visual-theme="terminal"] .ot-topbar-search-icon {
-  display: none;
-}
-
-:root[data-visual-theme="terminal"] .ot-topbar-search-input {
-  font-family: var(--font-mono);
-  font-size: 0.875rem;
-}
-
-:root[data-visual-theme="terminal"] .ot-topbar-search-input::placeholder {
-  color: hsl(var(--muted-foreground) / 0.72);
-}
-
-:root[data-visual-theme="terminal"] .ot-topbar-search-shortcut {
-  border-radius: 0;
-  border-color: hsl(var(--border));
-  background: hsl(var(--muted));
-}
-
-:root[data-visual-theme="terminal"] .ot-topbar-search-panel {
-  border-color: hsl(var(--border));
-  background: hsl(var(--card));
-  box-shadow: 0 16px 0 hsl(var(--background) / 0.34);
-}
-
-:root[data-visual-theme="terminal"] .ot-topbar-search-option {
-  transition:
-    color 0.12s steps(2, end),
-    background-color 0.12s steps(2, end);
-}
-
-:root[data-visual-theme="terminal"] .ot-topbar-search-option:hover,
-:root[data-visual-theme="terminal"]
-  .ot-topbar-search-option[aria-selected="true"] {
-  background: hsl(var(--primary) / 0.12);
-  color: hsl(var(--foreground));
-}
-
-:root[data-visual-theme="terminal"] .ot-video-card {
-  border: 1px solid transparent;
-  border-radius: var(--radius-card);
-  padding: 0.5rem;
-  transition:
-    border-color 0.12s steps(2, end),
-    background-color 0.12s steps(2, end);
-}
-
-:root[data-visual-theme="terminal"] .ot-video-card:hover,
-:root[data-visual-theme="terminal"] .ot-video-card:focus-within {
-  border-color: hsl(var(--primary));
-  background: hsl(var(--primary) / 0.035);
-}
-
-:root[data-visual-theme="terminal"] .ot-video-card--compact {
-  border-radius: var(--radius-card);
-}
-
-:root[data-visual-theme="terminal"] .ot-video-card-thumbnail {
-  border: 1px solid hsl(var(--border));
-  box-shadow: none;
-}
-
-:root[data-visual-theme="terminal"] .ot-video-card-thumbnail::after {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  opacity: 0.16;
-  background:
-    linear-gradient(hsl(var(--border)) 1px, transparent 1px),
-    linear-gradient(90deg, hsl(var(--border)) 1px, transparent 1px);
-  background-size: 16px 16px;
-  content: "";
-}
-
-:root[data-visual-theme="terminal"]
-  .ot-video-card:hover
+  /* Hover drops a stepped sky shadow behind the frame, in two pixel jumps. */
   .ot-video-card-thumbnail {
-  border-color: hsl(var(--primary));
+    transition:
+      transform 0.12s steps(2, end),
+      box-shadow 0.12s steps(2, end);
+  }
+
+  /* Resting drop shadow of the home hero frame; declared here (not as a
+     utility) so the hover shadow below can replace it. */
+  .ot-hero-thumbnail {
+    box-shadow: 8px 8px 0 rgb(0 0 0 / 0.22);
+  }
+
+  .ot-video-card:hover .ot-video-card-thumbnail,
+  .ot-video-card:focus-within .ot-video-card-thumbnail {
+    transform: translate(-4px, -4px);
+    box-shadow:
+      4px 4px 0 var(--sky-3),
+      8px 8px 0 var(--sky-5);
+  }
+
+  .ot-video-card:hover .ot-video-card-title {
+    color: hsl(var(--primary));
+  }
+
+  /* Solid block with a hard pixel drop shadow, for content laid over the sky. */
+  .ot-panel {
+    background: hsl(var(--card));
+    color: hsl(var(--card-foreground));
+    box-shadow: 8px 8px 0 rgb(0 0 0 / 0.18);
+  }
+
+  /* Pull a block out to the page edges (and over the top padding). */
+  .ot-bleed {
+    margin-inline: calc(-1 * var(--page-gutter));
+  }
+
+  .ot-bleed-top {
+    margin-top: calc(-1 * var(--page-top));
+  }
+
+  .ot-shelf {
+    scrollbar-width: thin;
+    scrollbar-color: var(--sky-3) transparent;
+  }
+
+  /* Bento tiles: two columns on phones, four then six on wider screens. */
+  .ot-mosaic {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: 150px;
+    grid-auto-flow: dense;
+    gap: 16px;
+  }
+
+  @media (min-width: 768px) {
+    .ot-mosaic {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-auto-rows: 190px;
+      gap: 20px;
+    }
+  }
+
+  @media (min-width: 1700px) {
+    .ot-mosaic {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+  }
+
+  /* Loose masonry columns; panels bob by one pixel step, out of phase. */
+  .ot-drift {
+    columns: 300px;
+    column-gap: 28px;
+  }
+
+  .ot-drift > li {
+    break-inside: avoid;
+    margin-bottom: 28px;
+    animation: ot-bob 4s steps(1, end) infinite;
+  }
+
+  .ot-drift > li:nth-child(3n + 1) {
+    animation-delay: -1.3s;
+  }
+
+  .ot-drift > li:nth-child(3n + 2) {
+    animation-delay: -2.6s;
+  }
+
+  /* Horizontal run of the six sky colors, used as section rules. */
+  .ot-sky-steps {
+    background: var(--sky-steps);
+  }
+
+  /* Sky block: hard color bands with a dithered checker row on every edge. */
+  .ot-sky-block {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+    /* Clouds drift across the block's own width (cqw units). */
+    container-type: inline-size;
+    background:
+      repeating-conic-gradient(var(--sky-2) 0 25%, var(--sky-1) 0 50%) 0 16.66%
+      / 8px 8px repeat-x,
+      repeating-conic-gradient(var(--sky-3) 0 25%, var(--sky-2) 0 50%) 0 33.33%
+      / 8px 8px repeat-x,
+      repeating-conic-gradient(var(--sky-4) 0 25%, var(--sky-3) 0 50%) 0 50% /
+      8px 8px repeat-x,
+      repeating-conic-gradient(var(--sky-5) 0 25%, var(--sky-4) 0 50%) 0 66.66%
+      / 8px 8px repeat-x,
+      repeating-conic-gradient(var(--sky-6) 0 25%, var(--sky-5) 0 50%) 0 83.33%
+      / 8px 8px repeat-x,
+      var(--sky-bands);
+  }
+
+  .ot-sky {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+  }
+
+  .ot-sky-cloud {
+    position: absolute;
+    left: 0;
+    animation: ot-cloud-drift linear infinite;
+    animation-timing-function: steps(600, end);
+  }
+
+  .ot-sky-sun,
+  .ot-sky-moon {
+    position: absolute;
+    top: 9%;
+    right: 6%;
+    width: 72px;
+  }
+
+  .ot-sky-moon,
+  .ot-sky-star {
+    display: none;
+  }
+
+  .ot-sky-star {
+    position: absolute;
+    width: 3px;
+    height: 3px;
+    background: var(--sky-star);
+    animation: ot-twinkle 2.4s steps(1, end) infinite;
+  }
 }
 
-:root[data-visual-theme="terminal"] .ot-video-card-byline {
-  color: hsl(var(--muted-foreground));
+[data-visual-theme="sunset"] .ot-sky-sun {
+  top: 52%;
+  right: 3%;
+  width: 112px;
 }
 
-:root[data-visual-theme="terminal"] .ot-video-duration-badge {
-  border: 0;
-  border-radius: 0;
-  background: hsl(var(--primary));
-  color: hsl(var(--primary-foreground));
-  font-family: var(--font-mono);
-  font-weight: 800;
-  box-shadow: none;
-  backdrop-filter: none;
+[data-visual-theme="dawn"] .ot-sky-sun {
+  top: 64%;
+  right: 5%;
+  width: 84px;
 }
 
-:root[data-visual-theme="terminal"] .ot-shell-bottom-nav {
-  border-top-color: hsl(var(--border));
-  background: hsl(var(--background) / 0.96);
+[data-visual-theme="night"] .ot-sky-sun {
+  display: none;
 }
 
-:root[data-visual-theme="terminal"] .ot-shell-bottom-nav-link {
-  border-top: 2px solid transparent;
+[data-visual-theme="night"] .ot-sky-moon,
+[data-visual-theme="night"] .ot-sky-star {
+  display: block;
 }
 
-:root[data-visual-theme="terminal"]
-  .ot-shell-bottom-nav-link[aria-current="page"] {
-  border-top-color: hsl(var(--primary));
-  background: hsl(var(--card));
+@keyframes ot-cloud-drift {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100cqw);
+  }
 }
 
-/* Light breaking through cloud cover, behind the whole shell. Built from
-   --primary so it follows the light/dark token swap on its own. */
-:root[data-visual-theme="sky"] .ot-app-shell {
-  background:
-    radial-gradient(
-      115% 75% at 88% -8%,
-      hsl(var(--primary) / 0.18) 0%,
-      transparent 58%
-    ),
-    radial-gradient(
-      85% 65% at 4% 104%,
-      hsl(var(--primary) / 0.12) 0%,
-      transparent 60%
-    ), hsl(var(--background));
+@keyframes ot-bob {
+  50% {
+    transform: translateY(-4px);
+  }
 }
 
-/* Soft navy cast rather than a neutral drop shadow: reads as haze on light,
-   as depth on dark. */
-:root[data-visual-theme="sky"] .ot-surface-card {
-  box-shadow: 0 12px 30px -18px hsl(214 60% 8% / 0.5);
+@keyframes ot-twinkle {
+  50% {
+    opacity: 0.25;
+  }
 }
-
-/* UI scaling is handled dynamically by UiScale component */
 
 @keyframes ot-fade-slide {
   from {
@@ -704,10 +510,6 @@ body {
   }
 }
 
-.ot-app-scroll {
-  animation: ot-fade-slide 0.3s ease;
-}
-
 /* Honor the OS-level motion preference: collapse animations and transitions
    to near-instant so content is still reachable without movement.
    !important is required to override Tailwind utility declarations. */
@@ -727,28 +529,25 @@ body {
 }
 
 .ot-page {
+  --page-gutter: 32px;
+  --page-top: 32px;
   margin-left: auto;
   margin-right: auto;
   max-width: 2200px;
-  padding: 28px 32px 80px;
-}
-
-@media (min-width: 1536px) {
-  .ot-page {
-    padding: 32px 40px 96px;
-  }
+  padding: var(--page-top) var(--page-gutter) 96px;
 }
 
 @media (max-width: 1280px) {
   .ot-page {
-    padding-left: 24px;
-    padding-right: 24px;
+    --page-gutter: 24px;
   }
 }
 
 @media (max-width: 640px) {
   .ot-page {
-    padding: 20px 16px 60px;
+    --page-gutter: 16px;
+    --page-top: 16px;
+    padding-bottom: 64px;
   }
 }
 
@@ -763,26 +562,18 @@ body {
       auto-fill,
       minmax(min(100%, clamp(240px, 17vw, 360px)), 1fr)
     );
-  column-gap: 18px;
-  row-gap: 1.5rem;
+  column-gap: 20px;
+  row-gap: 2rem;
 }
 
+/* Column gap must match LARGE_VIDEO_GRID_COLUMN_GAP_PX (shorts shelf sizing). */
 .ot-video-grid--large {
   grid-template-columns: repeat(
       auto-fill,
       minmax(min(100%, clamp(280px, 22vw, 480px)), 1fr)
     );
-  column-gap: 1.75rem;
-  row-gap: 2rem;
-}
-
-/* Titles: clamp to 2 lines without reserving empty line space in flex/grid cards. */
-.ot-video-card-title {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  min-height: 0;
+  column-gap: 28px;
+  row-gap: 2.5rem;
 }
 
 .ot-video-grid--short {

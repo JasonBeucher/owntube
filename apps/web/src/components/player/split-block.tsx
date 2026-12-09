@@ -123,10 +123,13 @@ export function SplitBlock({
     setSplitAudioIdx(safeDefaultIdx);
   }, [video, audioTracks, safeDefaultIdx]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: video/startAtSeconds reset the one-shot initial seek latch for a new split source.
+  // Mini mode only seeds the first seek: later startAtSeconds values come from
+  // snapshot reloads and must not jump playback back.
+  const seekLatchStartAt = miniMode ? undefined : startAtSeconds;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: video/seekLatchStartAt reset the one-shot initial seek latch for a new split source.
   useEffect(() => {
     initialSeekAppliedRef.current = false;
-  }, [video, startAtSeconds]);
+  }, [video, seekLatchStartAt]);
 
   const activeAudioSrc =
     audioTracks[splitAudioIdx]?.src ?? audioTracks[0]?.src ?? "";

@@ -1,6 +1,9 @@
+import { PageHeader } from "@/components/layout/page-header";
+
 export default function TrendingLoading() {
   return (
-    <main className="mx-auto max-w-7xl px-4 py-8">
+    <main className="ot-page space-y-6">
+      <PageHeader title="Explore" />
       <p className="text-sm text-[hsl(var(--muted-foreground))]">
         Loading trending…
       </p>

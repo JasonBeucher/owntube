@@ -173,22 +173,19 @@ export default async function WatchPage({
 
   let sidebarFromFeedFallback = false;
   if (sidebarVideos.length === 0) {
-    const feedVideosRaw = isAuthed
-      ? (
-          await getRecommendations(db, userId, {
-            page: 1,
-            pageSize: 28,
-            region: feedRegion,
-            overrides,
-          })
-        ).videos
-      : (
-          await fetchTrendingVideos(
-            db,
-            { region: feedRegion, limit: 28 },
-            overrides,
-          )
-        ).videos;
+    // The sidebar is optional: an upstream failure here falls back to the
+    // empty state instead of failing a page whose video loaded.
+    const feedVideosRaw: UnifiedVideo[] = await (isAuthed
+      ? getRecommendations(db, userId, {
+          page: 1,
+          pageSize: 28,
+          region: feedRegion,
+          overrides,
+        })
+      : fetchTrendingVideos(db, { region: feedRegion, limit: 28 }, overrides)
+    )
+      .then((result) => result.videos)
+      .catch(() => []);
     sidebarVideos = applyRestrictedFilter(feedVideosRaw)
       .filter((v) => v.videoId !== videoId)
       .slice(0, 20);
@@ -476,8 +473,9 @@ export default async function WatchPage({
                     isLive={video.isLive}
                     isUpcoming={video.isUpcoming}
                     publishedText={video.publishedText}
+                    publishedAt={video.publishedAt}
                     showChannelAvatar={false}
-                    size="large"
+                    size="sidebar"
                     showAddToQueue
                   />
                 </li>

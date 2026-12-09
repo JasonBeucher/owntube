@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { InstanceSourceHint } from "@/components/settings/instance-source-hint";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useVisualThemePreference } from "@/hooks/use-visual-theme-preference";
 import {
   DEFAULT_PLAYBACK_QUALITY_SELECT_OPTIONS,
   type DefaultPlaybackQuality,
@@ -31,11 +32,6 @@ import type {
   InstanceSourceRow,
 } from "@/server/services/proxy";
 import type { AppSettings } from "@/server/settings/profile";
-import {
-  type ThemeMode,
-  useThemeStore,
-  type VisualTheme,
-} from "@/stores/theme-store";
 import { trpc } from "@/trpc/react";
 
 type SettingsPanelProps = {
@@ -45,6 +41,16 @@ type SettingsPanelProps = {
 
 function nonEmptyUrls(urls: string[]): string[] {
   return urls.map((url) => url.trim()).filter(Boolean);
+}
+
+function downloadTextFile(text: string, fileName: string, type: string) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = fileName;
+  anchor.click();
+  // Revoking synchronously can cancel the download in some browsers.
+  window.setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
 type UpstreamInstanceListEditorProps = {
@@ -97,7 +103,11 @@ function UpstreamInstanceListEditor({
           const trimmed = url.trim();
           const preferred = trimmed.length > 0 && preferredUrl === trimmed;
           return (
-            <div key={`${label}-${trimmed || "empty"}`} className="flex gap-2">
+            <div
+              // biome-ignore lint/suspicious/noArrayIndexKey: rows are positional inputs; a value-based key remounts the field on every keystroke
+              key={`${label}-${index}`}
+              className="flex gap-2"
+            >
               <Input
                 value={url}
                 placeholder={
@@ -138,8 +148,8 @@ export function SettingsPanel({
   initialInstanceSources,
 }: SettingsPanelProps) {
   const utils = trpc.useUtils();
-  const setTheme = useThemeStore((s) => s.setTheme);
-  const setVisualTheme = useThemeStore((s) => s.setVisualTheme);
+  // Settings is only reachable signed in.
+  const { visualTheme, setVisualTheme } = useVisualThemePreference(true);
 
   const settingsQuery = trpc.settings.get.useQuery(undefined, {
     initialData: { ...initial, instanceSources: initialInstanceSources },
@@ -147,10 +157,6 @@ export function SettingsPanel({
   const instanceSources =
     settingsQuery.data?.instanceSources ?? initialInstanceSources;
 
-  const [theme, setThemeLocal] = useState<ThemeMode>(initial.theme);
-  const [visualTheme, setVisualThemeLocal] = useState<VisualTheme>(
-    initial.visualTheme,
-  );
   const [pipedBaseUrls, setPipedBaseUrls] = useState<string[]>(
     initial.pipedBaseUrls.length > 0
       ? initial.pipedBaseUrls
@@ -196,19 +202,11 @@ export function SettingsPanel({
     initialSponsorPrefs.categories,
   );
   const [importJson, setImportJson] = useState("");
-  const [importModeReplace, setImportModeReplace] = useState(true);
+  const [importModeReplace, setImportModeReplace] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [healthMessage, setHealthMessage] = useState<string | null>(null);
   const [checkedInstanceSources, setCheckedInstanceSources] =
     useState<InstanceSourceInfo | null>(null);
-
-  useEffect(() => {
-    setTheme(initial.theme);
-  }, [initial.theme, setTheme]);
-
-  useEffect(() => {
-    setVisualTheme(initial.visualTheme);
-  }, [initial.visualTheme, setVisualTheme]);
 
   useEffect(() => {
     setTrendingRegion(initial.trendingRegion ?? "US");
@@ -243,10 +241,6 @@ export function SettingsPanel({
 
   const updateMutation = trpc.settings.update.useMutation({
     onSuccess: async (data) => {
-      setTheme(data.theme);
-      setThemeLocal(data.theme);
-      setVisualTheme(data.visualTheme);
-      setVisualThemeLocal(data.visualTheme);
       setTrendingRegion(data.trendingRegion ?? "US");
       writeWatchMiniEnabled(data.enableMiniPlayer ?? true);
       writeDefaultPlaybackQuality(data.defaultPlaybackQuality ?? "1080p");
@@ -255,6 +249,9 @@ export function SettingsPanel({
       await utils.feed.home.invalidate();
       await utils.trending.list.invalidate();
       setMessage("Settings saved.");
+    },
+    onError: (e) => {
+      setMessage(`Save failed: ${e.message}`);
     },
   });
 
@@ -270,6 +267,9 @@ export function SettingsPanel({
     onSuccess: async () => {
       await utils.settings.get.invalidate();
       setMessage("Import finished.");
+    },
+    onError: (e) => {
+      setMessage(`Import failed: ${e.message}`);
     },
   });
 
@@ -312,35 +312,6 @@ export function SettingsPanel({
     enabled: false,
   });
 
-  const persistAppearance = useMemo(
-    () => (patch: { theme?: ThemeMode; visualTheme?: VisualTheme }) => {
-      updateMutation.mutate(patch, {
-        onSuccess: () => setMessage(null),
-      });
-    },
-    [updateMutation],
-  );
-
-  const appearanceButtons = useMemo(
-    () =>
-      (["system", "light", "dark"] as const).map((value) => (
-        <Button
-          key={value}
-          type="button"
-          variant={theme === value ? "default" : "outline"}
-          size="sm"
-          onClick={() => {
-            setThemeLocal(value);
-            setTheme(value);
-            persistAppearance({ theme: value });
-          }}
-        >
-          {value === "system" ? "System" : value === "light" ? "Light" : "Dark"}
-        </Button>
-      )),
-    [persistAppearance, setTheme, theme],
-  );
-
   const visualThemeButtons = useMemo(
     () =>
       VISUAL_THEMES.map((value) => (
@@ -350,25 +321,19 @@ export function SettingsPanel({
           variant={visualTheme === value ? "default" : "outline"}
           size="sm"
           title={VISUAL_THEME_DESCRIPTIONS[value]}
-          onClick={() => {
-            setVisualThemeLocal(value);
-            setVisualTheme(value);
-            persistAppearance({ visualTheme: value });
-          }}
+          onClick={() => setVisualTheme(value)}
         >
           {VISUAL_THEME_LABELS[value]}
         </Button>
       )),
-    [persistAppearance, setVisualTheme, visualTheme],
+    [setVisualTheme, visualTheme],
   );
 
-  async function onSave() {
+  function onSave() {
     setMessage(null);
     const nextPipedBaseUrls = nonEmptyUrls(pipedBaseUrls);
     const nextInvidiousBaseUrls = nonEmptyUrls(invidiousBaseUrls);
-    await updateMutation.mutateAsync({
-      theme,
-      visualTheme,
+    updateMutation.mutate({
       pipedBaseUrls: nextPipedBaseUrls,
       invidiousBaseUrls: nextInvidiousBaseUrls,
       preferredPipedBaseUrl: nextPipedBaseUrls.includes(
@@ -406,13 +371,27 @@ export function SettingsPanel({
       return;
     }
     const text = JSON.stringify(data.data, null, 2);
-    await navigator.clipboard.writeText(text);
-    setMessage("Export copied to clipboard.");
+    // The Clipboard API only exists on secure origins; plain-HTTP LAN installs get a file.
+    try {
+      await navigator.clipboard.writeText(text);
+      setMessage("Export copied to clipboard.");
+    } catch {
+      downloadTextFile(text, "owntube-export.json", "application/json");
+      setMessage("Clipboard unavailable here, export downloaded as a file.");
+    }
   }
 
-  async function onImport() {
+  function onImport() {
     setMessage(null);
-    await importMutation.mutateAsync({
+    if (
+      importModeReplace &&
+      !window.confirm(
+        "Replace existing data? Your current history, likes and subscriptions will be deleted before the import.",
+      )
+    ) {
+      return;
+    }
+    importMutation.mutate({
       replaceExisting: importModeReplace,
       payloadJson: importJson,
     });
@@ -425,13 +404,7 @@ export function SettingsPanel({
       setMessage("OPML export failed.");
       return;
     }
-    const blob = new Blob([data.data.opml], { type: "text/xml" });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = "owntube-subscriptions.opml";
-    anchor.click();
-    URL.revokeObjectURL(url);
+    downloadTextFile(data.data.opml, "owntube-subscriptions.opml", "text/xml");
     setMessage(`OPML exported (${data.data.count} subscriptions).`);
   }
 
@@ -459,14 +432,10 @@ export function SettingsPanel({
   return (
     <div className="space-y-8">
       <section className="ot-surface-card space-y-3 p-5">
-        <h2 className="text-lg font-semibold">Theme</h2>
+        <h2 className="text-lg font-semibold">Appearance</h2>
         <div className="space-y-3">
           <div className="space-y-2">
-            <p className="text-sm font-medium">Appearance</p>
-            <div className="flex flex-wrap gap-2">{appearanceButtons}</div>
-          </div>
-          <div className="space-y-2">
-            <p className="text-sm font-medium">Style</p>
+            <p className="text-sm font-medium">Sky</p>
             <div className="flex flex-wrap gap-2">{visualThemeButtons}</div>
             <p className="text-xs text-[hsl(var(--muted-foreground))]">
               {VISUAL_THEME_DESCRIPTIONS[visualTheme]} · Appearance choices are
@@ -719,7 +688,7 @@ export function SettingsPanel({
           {saving ? "Saving…" : "Save settings"}
         </Button>
         <p className="text-xs text-[hsl(var(--muted-foreground))]">
-          Applies to region, instances, watch behavior, and SponsorBlock. Theme
+          Applies to region, instances, watch behavior, and SponsorBlock. Sky
           changes save instantly.
         </p>
         {message ? (

@@ -22,8 +22,20 @@ export function isPrivateOrLanHost(hostname: string): boolean {
   return false;
 }
 
+declare global {
+  interface Window {
+    /** Set before hydration by `UpstreamOriginsScript` (env is server-only). */
+    __OWNTUBE_INVIDIOUS_ORIGINS__?: string[];
+  }
+}
+
 /** Origins for configured Invidious instance (browser `/invidious/…` hop). */
 export function collectInvidiousOrigins(): string[] {
+  // `INVIDIOUS_BASE_URL` is not exposed to client bundles; without the
+  // server-provided list the browser would pick a different image hop than SSR.
+  if (typeof window !== "undefined") {
+    return window.__OWNTUBE_INVIDIOUS_ORIGINS__ ?? [];
+  }
   const out = new Set<string>();
   const base = normalizeUpstreamBaseUrl(process.env.INVIDIOUS_BASE_URL);
   if (!base) return [];

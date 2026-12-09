@@ -131,14 +131,14 @@ export function TopbarSearch() {
   }, [activeIndex, navigateToQuery, q, router, suggestions]);
 
   return (
-    <div className="relative block w-full min-w-0 max-w-2xl">
+    <div className="relative block w-full min-w-0 max-w-xl">
       <form
         aria-label="Global search"
         className={cn(
-          "ot-topbar-search-form flex w-full min-w-0 items-center gap-2 rounded-[var(--radius-shell)] border px-3 py-2 transition-[border-color,box-shadow,background] sm:px-3.5 md:gap-2",
+          "flex w-full min-w-0 items-center gap-3 border bg-[hsl(var(--card))] px-3 py-2 transition-colors",
           focus
-            ? "border-[hsl(var(--primary)_/_0.5)] bg-[hsl(var(--muted)_/_0.85)] shadow-[0_0_0_4px_hsl(var(--primary)_/_0.08)]"
-            : "border-[hsl(var(--border))] bg-[hsl(var(--muted)_/_0.55)]",
+            ? "border-[hsl(var(--foreground))]"
+            : "border-[hsl(var(--border))] hover:border-[hsl(var(--muted-foreground))]",
         )}
         onSubmit={(e) => {
           e.preventDefault();
@@ -152,7 +152,7 @@ export function TopbarSearch() {
           fill="none"
           stroke="currentColor"
           strokeWidth="2"
-          className="ot-topbar-search-icon shrink-0 text-[hsl(var(--muted-foreground))]"
+          className="shrink-0 text-[hsl(var(--muted-foreground))]"
           aria-hidden
         >
           <title>Search</title>
@@ -217,9 +217,9 @@ export function TopbarSearch() {
               setActiveIndex((i) => (i <= 0 ? suggestions.length - 1 : i - 1));
             }
           }}
-          className="ot-topbar-search-input min-w-0 flex-1 bg-transparent text-sm text-[hsl(var(--foreground))] outline-none placeholder:text-[hsl(var(--muted-foreground))]"
+          className="min-w-0 flex-1 bg-transparent text-[0.9375rem] text-[hsl(var(--foreground))] outline-none placeholder:text-[hsl(var(--muted-foreground))] focus-visible:outline-none"
         />
-        <kbd className="ot-topbar-search-shortcut hidden rounded border border-[hsl(var(--border))] bg-[hsl(var(--muted))] px-2 py-0.5 font-mono text-[11px] text-[hsl(var(--muted-foreground))] sm:inline-block">
+        <kbd className="hidden border border-[hsl(var(--border))] px-1.5 py-px font-sans text-[11px] text-[hsl(var(--muted-foreground))] sm:inline-block">
           /
         </kbd>
       </form>
@@ -227,7 +227,7 @@ export function TopbarSearch() {
       {showPanel ? (
         <div
           ref={panelRef}
-          className="ot-topbar-search-panel absolute left-0 right-0 top-[calc(100%+6px)] z-50 overflow-hidden rounded-[var(--radius-card)] border border-[hsl(var(--border))] bg-[hsl(var(--card))] py-1 shadow-lg"
+          className="absolute left-0 right-0 top-[calc(100%+8px)] z-50 overflow-hidden rounded-[var(--radius-card)] border border-[hsl(var(--border))] bg-[hsl(var(--card))] py-1"
         >
           <div
             id={listboxId}
@@ -252,7 +252,7 @@ export function TopbarSearch() {
                   role="option"
                   aria-selected={activeIndex === index}
                   className={cn(
-                    "ot-topbar-search-option flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-[hsl(var(--foreground))] hover:bg-[hsl(var(--accent))]",
+                    "flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-[hsl(var(--foreground))] hover:bg-[hsl(var(--accent))]",
                     activeIndex === index && "bg-[hsl(var(--accent))]",
                   )}
                   onMouseDown={(e) => e.preventDefault()}

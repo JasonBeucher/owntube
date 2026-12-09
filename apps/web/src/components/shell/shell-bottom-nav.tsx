@@ -17,7 +17,7 @@ export function ShellBottomNav({ account }: ShellBottomNavProps) {
   return (
     <nav
       aria-label="Primary"
-      className="ot-shell-bottom-nav grid shrink-0 grid-cols-5 border-t border-[hsl(var(--border))] bg-[hsl(var(--background))] pb-[env(safe-area-inset-bottom)] min-[901px]:hidden"
+      className="relative z-10 grid shrink-0 grid-cols-5 border-t border-[hsl(var(--border))] bg-[hsl(var(--background))] pb-[env(safe-area-inset-bottom)] min-[901px]:hidden"
     >
       {BOTTOM_NAV.map((n) => {
         const active = activeForPath(pathname, n.href, n.key);
@@ -27,16 +27,27 @@ export function ShellBottomNav({ account }: ShellBottomNavProps) {
             href={n.href}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "ot-shell-bottom-nav-link flex h-14 flex-col items-center justify-center gap-1",
+              "relative flex h-14 flex-col items-center justify-center gap-1",
               active
-                ? "text-[hsl(var(--primary))]"
+                ? "text-[hsl(var(--foreground))]"
                 : "text-[hsl(var(--muted-foreground))]",
             )}
           >
-            <span className="inline-flex h-6 w-6 shrink-0 [&_svg]:h-full [&_svg]:w-full">
+            {active ? (
+              <span
+                className="absolute top-0 h-[3px] w-6 bg-[hsl(var(--primary))]"
+                aria-hidden
+              />
+            ) : null}
+            <span className="inline-flex h-[22px] w-[22px] shrink-0 [&_svg]:h-full [&_svg]:w-full">
               {active ? (n.iconActive ?? n.icon) : n.icon}
             </span>
-            <span className="text-[10px] font-medium leading-none">
+            <span
+              className={cn(
+                "text-[11px] leading-none",
+                active ? "font-semibold" : "font-medium",
+              )}
+            >
               {n.label}
             </span>
           </Link>

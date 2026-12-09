@@ -24,9 +24,9 @@ function createStorageMock() {
 
 describe("watch-mini-player-state", () => {
   beforeEach(() => {
-    const storage = createStorageMock();
     vi.stubGlobal("window", {
-      localStorage: storage,
+      localStorage: createStorageMock(),
+      sessionStorage: createStorageMock(),
       dispatchEvent: vi.fn(),
     });
   });
@@ -60,8 +60,19 @@ describe("watch-mini-player-state", () => {
   });
 
   it("rejects invalid stored state", () => {
-    window.localStorage.setItem(WATCH_MINI_STATE_KEY, '{"videoId":1}');
+    window.sessionStorage.setItem(WATCH_MINI_STATE_KEY, '{"videoId":1}');
     expect(readWatchMiniState()).toBeNull();
+  });
+
+  it("keeps the snapshot per tab, out of storage shared with other tabs", () => {
+    writeWatchMiniState({
+      videoId: "tab",
+      title: "Tab",
+      payload: { mode: "hls", src: "https://example.com/t.m3u8" },
+      currentTime: 12,
+    });
+    expect(window.sessionStorage.getItem(WATCH_MINI_STATE_KEY)).not.toBeNull();
+    expect(window.localStorage.getItem(WATCH_MINI_STATE_KEY)).toBeNull();
   });
 
   it("clears playback state when mini player is disabled", () => {

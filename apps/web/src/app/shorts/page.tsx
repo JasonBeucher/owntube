@@ -1,4 +1,8 @@
 import { ShortsFeedClient } from "@/components/shorts/shorts-feed-client";
+import {
+  placeRequestedShortFirst,
+  shortCardFromVideoDetail,
+} from "@/lib/shorts-deep-link";
 import { prepareShortsFeedVideos } from "@/lib/shorts-feed-presentation";
 import { auth } from "@/server/auth";
 import { getDb } from "@/server/db/client";
@@ -6,7 +10,10 @@ import {
   buildShortsExclusionSet,
   fetchShortsFeedForViewer,
 } from "@/server/recommendation/shorts-feed";
-import { describeUpstreamAvailability } from "@/server/services/proxy";
+import {
+  describeUpstreamAvailability,
+  fetchVideoDetail,
+} from "@/server/services/proxy";
 import type { ShortsFeedResult } from "@/server/services/proxy.types";
 import {
   getUserProxyOverrides,
@@ -46,6 +53,14 @@ export default async function ShortsPage({ searchParams }: ShortsPageProps) {
   const exclusionSet =
     viewerId != null ? buildShortsExclusionSet(db, viewerId) : null;
   const initialWatchedVideoIds = exclusionSet ? [...exclusionSet] : [];
+  // A deep-linked short is usually excluded from the feed (already seen, or not
+  // in the pool), so it is resolved in parallel and put first. The detail fetch
+  // also warms the cache the player reads for the first slide.
+  const requestedDetailPromise = initialVideoId
+    ? fetchVideoDetail(db, { videoId: initialVideoId }, overrides).catch(
+        () => null,
+      )
+    : Promise.resolve(null);
   try {
     initialFeed = await fetchShortsFeedForViewer(
       db,
@@ -64,6 +79,13 @@ export default async function ShortsPage({ searchParams }: ShortsPageProps) {
       let videos = prepareShortsFeedVideos(initialFeed.videos, 24);
       if (exclusionSet && exclusionSet.size > 0) {
         videos = videos.filter((v) => !exclusionSet.has(v.videoId));
+      }
+      const requestedDetail = await requestedDetailPromise;
+      const requestedShort =
+        initialFeed.videos.find((v) => v.videoId === initialVideoId) ??
+        (requestedDetail ? shortCardFromVideoDetail(requestedDetail) : null);
+      if (requestedShort) {
+        videos = placeRequestedShortFirst(videos, requestedShort);
       }
       initialFeed = { ...initialFeed, videos };
     }

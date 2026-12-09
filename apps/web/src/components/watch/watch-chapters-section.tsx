@@ -78,11 +78,15 @@ export function WatchChaptersSection({
     scrubPreviewStreamSrc,
   });
 
-  useEffect(() => {
-    primeFrames();
-  }, [primeFrames]);
+  const showChapters = chapters.length > 1;
 
-  if (chapters.length <= 1) return null;
+  // Frame capture seeks an offscreen copy of the whole video: only pay for it
+  // when the chapter list is actually rendered.
+  useEffect(() => {
+    if (showChapters) void primeFrames();
+  }, [primeFrames, showChapters]);
+
+  if (!showChapters) return null;
 
   const duration =
     typeof durationSeconds === "number" && Number.isFinite(durationSeconds)

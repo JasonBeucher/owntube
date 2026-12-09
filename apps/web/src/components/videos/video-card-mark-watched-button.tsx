@@ -4,6 +4,10 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { trpc } from "@/trpc/react";
 
+/** Dark plate over the thumbnail while inactive; the active state keeps the brand fill of the default variant. */
+const INACTIVE_PLATE_CLASS =
+  "bg-[hsl(var(--plate)_/_0.85)] text-[hsl(var(--plate-foreground))] hover:bg-[hsl(var(--plate))]";
+
 type VideoCardMarkWatchedButtonProps = {
   videoId?: string;
   channelId?: string;
@@ -48,7 +52,7 @@ export function VideoCardMarkWatchedButton({
         type="button"
         variant={liked ? "default" : "secondary"}
         size="icon"
-        className={`h-8 w-8 border border-white/20 bg-black/65 text-white transition-transform duration-150 hover:bg-black/75 ${animLike ? "scale-110" : "scale-100"}`}
+        className={`h-8 w-8 border-0 shadow-none transition-transform duration-150 ${liked ? "" : INACTIVE_PLATE_CLASS} ${animLike ? "scale-110" : "scale-100"}`}
         onClick={async (e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -94,7 +98,7 @@ export function VideoCardMarkWatchedButton({
         type="button"
         variant={disliked ? "default" : "secondary"}
         size="icon"
-        className={`h-8 w-8 border border-white/20 bg-black/65 text-white transition-transform duration-150 hover:bg-black/75 ${animDislike ? "scale-110" : "scale-100"}`}
+        className={`h-8 w-8 border-0 shadow-none transition-transform duration-150 ${disliked ? "" : INACTIVE_PLATE_CLASS} ${animDislike ? "scale-110" : "scale-100"}`}
         onClick={async (e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -140,7 +144,7 @@ export function VideoCardMarkWatchedButton({
         type="button"
         variant="secondary"
         size="icon"
-        className={`h-8 w-8 border border-white/20 bg-black/65 text-white transition-transform duration-150 hover:bg-black/75 ${animWatched ? "scale-110" : "scale-100"}`}
+        className={`h-8 w-8 border-0 bg-[hsl(var(--plate)_/_0.85)] text-[hsl(var(--plate-foreground))] shadow-none transition-transform duration-150 hover:bg-[hsl(var(--plate))] ${animWatched ? "scale-110" : "scale-100"}`}
         onClick={async (e) => {
           e.preventDefault();
           e.stopPropagation();

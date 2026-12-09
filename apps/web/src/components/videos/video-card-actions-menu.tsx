@@ -92,7 +92,7 @@ export function VideoCardActionsMenu({
         type="button"
         variant="ghost"
         size="icon"
-        className="h-8 w-8 rounded-full text-[hsl(var(--muted-foreground))] opacity-0 transition-opacity duration-200 hover:bg-[hsl(var(--muted)_/_0.65)] hover:text-[hsl(var(--foreground))] group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
+        className="h-8 w-8 text-[hsl(var(--muted-foreground))] opacity-0 transition-opacity duration-200 hover:bg-[hsl(var(--muted)_/_0.65)] hover:text-[hsl(var(--foreground))] group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
         aria-label="Video options"
         aria-haspopup="menu"
         aria-expanded={open}
@@ -108,7 +108,7 @@ export function VideoCardActionsMenu({
         <MoreIcon />
       </Button>
       {actions.feedback ? (
-        <span className="pointer-events-none absolute top-full right-0 z-30 mt-1 max-w-[14rem] truncate rounded-md bg-[hsl(var(--foreground))] px-2 py-1 text-[11px] font-medium text-[hsl(var(--background))] shadow-md">
+        <span className="pointer-events-none absolute top-full right-0 z-30 mt-1 max-w-[14rem] truncate rounded-[var(--radius-shell)] bg-[hsl(var(--foreground))] px-2 py-1 text-[11px] font-medium text-[hsl(var(--background))]">
           {actions.feedback}
         </span>
       ) : null}
@@ -117,7 +117,7 @@ export function VideoCardActionsMenu({
           id={menuId}
           role="menu"
           className={cn(
-            "absolute top-full right-0 z-40 mt-1 overflow-hidden rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--card))] py-1 text-sm shadow-lg",
+            "absolute top-full right-0 z-40 mt-1 overflow-hidden rounded-[var(--radius-card)] border border-[hsl(var(--border))] bg-[hsl(var(--card))] py-1 text-sm",
             actions.view === "share" ? "w-72" : "w-56",
           )}
           onClick={(e) => e.stopPropagation()}

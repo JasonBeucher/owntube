@@ -15,24 +15,31 @@ export function LoginForm({ callbackUrl = "/" }: { callbackUrl?: string }) {
       className="space-y-3"
       onSubmit={async (event) => {
         event.preventDefault();
+        if (loading) return;
         setLoading(true);
         setError(null);
         const form = new FormData(event.currentTarget);
         const email = String(form.get("email") ?? "");
         const password = String(form.get("password") ?? "");
-        const result = await signIn("credentials", {
-          email,
-          password,
-          redirect: false,
-          callbackUrl,
-        });
-        setLoading(false);
-        const outcome = resolveSignInOutcome(result, callbackUrl);
-        if (outcome.status === "success") {
-          window.location.href = outcome.destination;
-          return;
+        // On success the form stays disabled until the redirect lands; every
+        // failure path, a network error included, re-enables it.
+        try {
+          const result = await signIn("credentials", {
+            email,
+            password,
+            redirect: false,
+            callbackUrl,
+          });
+          const outcome = resolveSignInOutcome(result, callbackUrl);
+          if (outcome.status === "success") {
+            window.location.href = outcome.destination;
+            return;
+          }
+          setError("Invalid credentials.");
+        } catch {
+          setError("Could not reach the server. Try again.");
         }
-        setError("Invalid credentials.");
+        setLoading(false);
       }}
     >
       <Input type="email" name="email" placeholder="you@example.com" required />

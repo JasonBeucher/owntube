@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import {
   readWatchMiniEnabled,
   readWatchMiniState,
+  WATCH_MINI_ENABLED_KEY,
   type WatchMiniState,
   writeWatchMiniState,
 } from "@/lib/watch-mini-player-state";
@@ -75,8 +76,10 @@ export function WatchMiniPlayer({ isLoggedIn }: WatchMiniPlayerProps) {
   const router = useRouter();
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const stateRef = useRef<WatchMiniState | null>(null);
-  const [state, setState] = useState(() => readWatchMiniState());
-  const [enabled, setEnabled] = useState(() => readWatchMiniEnabled(true));
+  // Storage is read after mount so the first client render matches the
+  // server HTML, which never has a mini player.
+  const [state, setState] = useState<WatchMiniState | null>(null);
+  const [enabled, setEnabled] = useState(true);
   const [progress, setProgress] = useState(0);
   const [entered, setEntered] = useState(false);
   const hidden =
@@ -93,11 +96,16 @@ export function WatchMiniPlayer({ isLoggedIn }: WatchMiniPlayerProps) {
       setState(readWatchMiniState());
       setEnabled(readWatchMiniEnabled(true));
     };
+    // The snapshot is per tab; other tabs can only toggle the shared setting.
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== null && event.key !== WATCH_MINI_ENABLED_KEY) return;
+      setEnabled(readWatchMiniEnabled(true));
+    };
     load();
-    window.addEventListener("storage", load);
+    window.addEventListener("storage", onStorage);
     window.addEventListener("ot:watch-mini-updated", load as EventListener);
     return () => {
-      window.removeEventListener("storage", load);
+      window.removeEventListener("storage", onStorage);
       window.removeEventListener(
         "ot:watch-mini-updated",
         load as EventListener,
@@ -145,7 +153,14 @@ export function WatchMiniPlayer({ isLoggedIn }: WatchMiniPlayerProps) {
 
   const handleReopen = useCallback(() => {
     if (!state) return;
-    const href = `/watch/${encodeURIComponent(state.videoId)}?t=${Math.floor(state.currentTime || 0)}`;
+    // persistMiniPlayback updates storage without re-rendering, so React state
+    // still holds the hand-off time; the stored snapshot has the live one.
+    const latest = readWatchMiniState();
+    const resumeAt =
+      latest?.videoId === state.videoId
+        ? latest.currentTime
+        : state.currentTime;
+    const href = `/watch/${encodeURIComponent(state.videoId)}?t=${Math.floor(resumeAt || 0)}`;
     writeWatchMiniState(null);
     router.push(href);
   }, [router, state]);
@@ -154,6 +169,7 @@ export function WatchMiniPlayer({ isLoggedIn }: WatchMiniPlayerProps) {
 
   return (
     <aside
+      data-watch-mini-player=""
       className={cn(
         "group fixed z-50 w-[min(420px,94vw)] overflow-hidden rounded-[var(--radius-card)] border border-[hsl(var(--border))] bg-[hsl(var(--card))] shadow-2xl ring-1 ring-black/5 transition-all duration-300 ease-out",
         entered ? "translate-y-0 opacity-100" : "translate-y-3 opacity-0",

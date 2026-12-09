@@ -1,7 +1,9 @@
 import { unstable_noStore as noStore } from "next/cache";
+import { ChannelBanner } from "@/components/channel/channel-banner";
 import { ChannelSubscribeButton } from "@/components/channel/channel-subscribe-button";
 import { ChannelVideosSection } from "@/components/channel/channel-videos-section";
 import { ChannelAvatarCircle } from "@/components/videos/channel-avatar-circle";
+import { formatSubscribersLabel } from "@/lib/video-display";
 import { auth } from "@/server/auth";
 import { channelPageInputSchema } from "@/server/services/proxy.types";
 import { createCaller } from "@/server/trpc/caller";
@@ -19,26 +21,12 @@ export default async function ChannelPage({ params }: ChannelPageProps) {
   const caller = await createCaller();
   const page = await caller.channel.page({ channelId: input.channelId });
   const channelName = page.name ?? page.channelId;
+  const subscribersLabel = formatSubscribersLabel(page.subscriberCount);
 
   return (
     <main className="ot-page space-y-7 pb-8">
-      <section className="relative overflow-hidden rounded-[22px] border border-[hsl(var(--border))] bg-[hsl(var(--card))]">
-        {page.bannerUrl ? (
-          <>
-            {/* biome-ignore lint/performance/noImgElement: third-party channel banner */}
-            <img
-              src={page.bannerUrl}
-              alt=""
-              className="h-[210px] w-full object-cover sm:h-[250px]"
-            />
-            <div
-              className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/70 via-black/25 to-transparent"
-              aria-hidden
-            />
-          </>
-        ) : (
-          <div className="h-[210px] w-full bg-[radial-gradient(circle_at_top_left,hsl(var(--primary)_/_0.3),transparent_50%),radial-gradient(circle_at_bottom_right,hsl(var(--accent)_/_0.3),transparent_45%),hsl(var(--muted)_/_0.35)] sm:h-[250px]" />
-        )}
+      <section className="relative overflow-hidden border border-[hsl(var(--border))] bg-[hsl(var(--card))]">
+        <ChannelBanner bannerUrl={page.bannerUrl} />
 
         <div className="absolute inset-x-0 bottom-0 p-4 sm:p-6">
           <div className="rounded-2xl border border-white/10 bg-black/45 p-4 backdrop-blur-md sm:p-5">
@@ -55,9 +43,9 @@ export default async function ChannelPage({ params }: ChannelPageProps) {
                   </h1>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 text-xs text-white/85 sm:text-sm">
-                  {page.subscriberCount != null ? (
+                  {subscribersLabel ? (
                     <span className="rounded-full border border-white/20 bg-black/30 px-2.5 py-1">
-                      {page.subscriberCount.toLocaleString()} subscribers
+                      {subscribersLabel}
                     </span>
                   ) : null}
                   <span className="rounded-full border border-white/20 bg-black/30 px-2.5 py-1 font-mono text-[11px] sm:text-xs">
