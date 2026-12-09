@@ -1,0 +1,86 @@
+diff --git a/android/src/main/java/expo/modules/video/records/VideoSource.kt b/android/src/main/java/expo/modules/video/records/VideoSource.kt
+index 5562643aedb6cbe4b84afd67fbfa39c137f89077..93fe0477e58a5080986ee5fbeeb2f2962b0c5315 100644
+--- a/android/src/main/java/expo/modules/video/records/VideoSource.kt
++++ b/android/src/main/java/expo/modules/video/records/VideoSource.kt
+@@ -21,12 +21,16 @@ import java.io.Serializable
+ @OptIn(UnstableApi::class)
+ class VideoSource(
+   @Field var uri: Uri? = null,
++  @Field var audioUri: Uri? = null,
++  @Field var mimeType: String? = null,
+   @Field var drm: DRMOptions? = null,
+   @Field var metadata: VideoMetadata? = null,
+   @Field var headers: Map<String, String>? = null
+ ) : Record, Serializable {
+   private fun toMediaId(): String {
+     return "uri:${this.uri}" +
++      "AudioUri:${this.audioUri}" +
++      "MimeType:${this.mimeType}" +
+       "Headers: ${this.headers}" +
+       "DrmType:${this.drm?.type}" +
+       "DrmLicenseServer:${this.drm?.licenseServer}" +
+@@ -47,6 +51,7 @@ class VideoSource(
+     .Builder()
+     .apply {
+       setUri(parseLocalAssetId(uri, context))
++      setMimeType(mimeType)
+       setMediaId(toMediaId())
+       drm?.let {
+         if (it.type.isSupported()) {
+diff --git a/android/src/main/java/expo/modules/video/utils/DataSourceUtils.kt b/android/src/main/java/expo/modules/video/utils/DataSourceUtils.kt
+index 07fe9d4198a1cc10d06c1789ffb93aba317a7a00..da4413749d2179ef25793d4c3bc338cbada65745 100644
+--- a/android/src/main/java/expo/modules/video/utils/DataSourceUtils.kt
++++ b/android/src/main/java/expo/modules/video/utils/DataSourceUtils.kt
+@@ -10,6 +10,7 @@ import androidx.media3.datasource.DefaultDataSource
+ import androidx.media3.datasource.okhttp.OkHttpDataSource
+ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+ import androidx.media3.exoplayer.source.MediaSource
++import androidx.media3.exoplayer.source.MergingMediaSource
+ import expo.modules.video.records.VideoSource
+ import okhttp3.OkHttpClient
+ 
+@@ -51,7 +52,13 @@ fun buildMediaSourceWithHeaders(context: Context, videoSource: VideoSource): Med
+   val dataSourceFactory = buildDataSourceFactory(context, videoSource)
+   val mediaSourceFactory = buildMediaSourceFactory(context, dataSourceFactory)
+   val mediaItem = videoSource.toMediaItem(context)
+-  return mediaSourceFactory.createMediaSource(mediaItem)
++  val videoMediaSource = mediaSourceFactory.createMediaSource(mediaItem)
++  val audioUri = videoSource.audioUri ?: return videoMediaSource
++  val audioSource = VideoSource(uri = audioUri, headers = videoSource.headers)
++  val audioFactory = buildMediaSourceFactory(context, buildDataSourceFactory(context, audioSource))
++  val audioMediaSource = audioFactory.createMediaSource(audioSource.toMediaItem(context))
++  // ExoPlayer owns one playback clock and buffer state for both tracks.
++  return MergingMediaSource(true, videoMediaSource, audioMediaSource)
+ }
+ 
+ private fun getApplicationName(context: Context): String {
+diff --git a/build/VideoPlayer.types.d.ts b/build/VideoPlayer.types.d.ts
+index da2b6faaa82d730dba8f002e83476328d1e2d7e2..c053f9b841117178d7250e42b06a3a0453b32547 100644
+--- a/build/VideoPlayer.types.d.ts
++++ b/build/VideoPlayer.types.d.ts
+@@ -194,6 +194,10 @@ export type VideoSource = string | number | null | {
+      * This property is exclusive with the `assetId` property. When both are present, the `assetId` will be ignored.
+      */
+     uri?: string;
++    /** Android: separate audio track synchronized by the same ExoPlayer. */
++    audioUri?: string;
++    /** Android: explicit manifest MIME type for extensionless upstream URLs. */
++    mimeType?: string;
+     /**
+      * The asset ID of a local video asset, acquired with the `require` function.
+      * This property is exclusive with the `uri` property. When both are present, the `assetId` will be ignored.
+diff --git a/src/VideoPlayer.types.ts b/src/VideoPlayer.types.ts
+index 2822358fa7b0cf2d050940f53ed4d5aa6f7f51b7..b3fdeb23b6db68d76a0b9e6900ec48fb2a8dfd83 100644
+--- a/src/VideoPlayer.types.ts
++++ b/src/VideoPlayer.types.ts
+@@ -230,6 +230,10 @@ export type VideoSource =
+        * This property is exclusive with the `assetId` property. When both are present, the `assetId` will be ignored.
+        */
+       uri?: string;
++      /** Android: separate audio track synchronized by the same ExoPlayer. */
++      audioUri?: string;
++      /** Android: explicit manifest MIME type for extensionless upstream URLs. */
++      mimeType?: string;
+ 
+       /**
+        * The asset ID of a local video asset, acquired with the `require` function.

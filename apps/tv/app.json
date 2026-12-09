@@ -5,12 +5,18 @@
     "version": "0.1.0",
     "orientation": "landscape",
     "userInterfaceStyle": "dark",
+    "icon": "./assets/images/tv_icon.png",
     "platforms": ["android"],
     "android": {
       "package": "tube.own.tv"
     },
     "plugins": [
-      ["@react-native-tvos/config-tv", { "isTV": true }],
+      ["@react-native-tvos/config-tv", {
+        "isTV": true,
+        "androidTVBanner": "./assets/images/tv_banner.png",
+        "androidTVIcon": "./assets/images/tv_icon.png"
+      }],
+      "./plugins/with-immersive",
       [
         "expo-build-properties",
         {
@@ -21,7 +27,7 @@
       ]
     ],
     "extra": {
-      "owntubeUrl": "http://10.0.2.2:3000"
+      "owntubeUrl": "https://owntube.spookiss.fr"
     }
   }
 }

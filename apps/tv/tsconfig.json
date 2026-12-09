@@ -5,7 +5,9 @@
     "paths": {
       "@/*": ["./src/*", "../web/src/*"],
       "@web/*": ["../web/src/*"]
-    }
+    },
+    "noEmit": true,
+    "allowImportingTsExtensions": true
   },
   "include": ["**/*.ts", "**/*.tsx"]
 }
