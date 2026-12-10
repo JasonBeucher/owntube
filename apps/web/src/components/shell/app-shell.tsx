@@ -24,7 +24,9 @@ import {
   IconSubscriptions,
 } from "@/components/ui/icons";
 import { Toaster } from "@/components/ui/toast";
+import { recordPathname } from "@/lib/in-app-navigation";
 import { cn } from "@/lib/utils";
+import { MiniPlayer } from "@/player/ui/mini-player";
 
 /** Routes whose top artwork runs under a transparent header. */
 function hasHeroUnderHeader(pathname: string): boolean {
@@ -68,6 +70,10 @@ export function AppShell({
   const navItems = NAV_ITEMS.filter((item) => account || !item.requiresAccount);
   const isShorts = pathname === "/shorts";
   const isWatch = pathname.startsWith("/watch/");
+
+  useEffect(() => {
+    recordPathname(pathname);
+  }, [pathname]);
 
   return (
     <div className="min-h-dvh">
@@ -144,6 +150,8 @@ export function AppShell({
       >
         {children}
       </main>
+
+      <MiniPlayer aboveTabBar={!isWatch} />
 
       <nav
         aria-label="Main"

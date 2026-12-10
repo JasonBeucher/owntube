@@ -134,6 +134,11 @@ export const IconExitFullscreen = (p: IconProps) => (
     <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />
   </StrokeIcon>
 );
+export const IconExpand = (p: IconProps) => (
+  <StrokeIcon {...p}>
+    <path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7" />
+  </StrokeIcon>
+);
 export const IconTheater = (p: IconProps) => (
   <StrokeIcon {...p}>
     <rect x="2.5" y="6" width="19" height="12" rx="2" />

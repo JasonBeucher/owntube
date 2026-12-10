@@ -9,7 +9,8 @@ import {
   useRef,
   useState,
 } from "react";
-import { IconChevronLeft } from "@/components/ui/icons";
+import { IconChevronDown, IconChevronLeft } from "@/components/ui/icons";
+import { hasInAppHistory } from "@/lib/in-app-navigation";
 import { cn } from "@/lib/utils";
 import { initialPosition } from "@/player/core/resume";
 import type { SourceKind } from "@/player/core/source-selection";
@@ -91,29 +92,29 @@ export function WatchPlayer({
     });
   }, [engine, plan]);
 
-  // A timestamp link on the same video seeks in place.
+  // A timestamp link on the same video seeks in place. The value the page
+  // opened with was already used as the start position above.
+  const appliedStart = useRef(startParam);
   useEffect(() => {
+    if (startParam === appliedStart.current) return;
+    appliedStart.current = startParam;
     if (!engine || startParam === null) return;
     if (engine.store.getState().plan?.videoId !== plan.videoId) return;
     engine.seek(startParam);
   }, [engine, startParam, plan.videoId]);
 
-  // Leaving the page stops playback; the mini player will take over here.
-  useEffect(() => {
-    if (!engine) return;
-    return () => engine.unload();
-  }, [engine]);
+  // Leaving the page keeps the video playing: the mini player picks it up.
+  const minimize = useCallback(() => {
+    if (hasInAppHistory()) router.back();
+    else router.push("/");
+  }, [router]);
 
   usePlayerHotkeys(engine, {
     toggleFullscreen: fullscreen.toggle,
     toggleTheater,
+    toggleMini: minimize,
     onCommand: wake,
   });
-
-  const goBack = useCallback(() => {
-    if (window.history.length > 1) router.back();
-    else router.push("/");
-  }, [router]);
 
   const onSurfacePointerUp = (event: PointerEvent<HTMLDivElement>) => {
     if (event.pointerType === "mouse") {
@@ -195,11 +196,19 @@ export function WatchPlayer({
       >
         <button
           type="button"
-          onClick={goBack}
+          onClick={minimize}
           aria-label="Back"
-          className="glass grid size-11 shrink-0 place-items-center rounded-full border border-white/12 text-white hover:bg-black/60 sm:size-12"
+          className="glass grid size-12 shrink-0 place-items-center rounded-full border border-white/12 text-white hover:bg-black/60 max-md:hidden"
         >
           <IconChevronLeft size={22} strokeWidth={2.5} />
+        </button>
+        <button
+          type="button"
+          onClick={minimize}
+          aria-label="Minimize"
+          className="grid size-11 shrink-0 place-items-center rounded-full text-white md:hidden"
+        >
+          <IconChevronDown size={26} strokeWidth={2.5} />
         </button>
         <div
           className={cn(
@@ -238,6 +247,7 @@ export function WatchPlayer({
           fullscreen={fullscreen.active}
           onToggleFullscreen={fullscreen.toggle}
           theater={{ active: theater, toggle: toggleTheater }}
+          onMini={minimize}
         />
       </div>
 

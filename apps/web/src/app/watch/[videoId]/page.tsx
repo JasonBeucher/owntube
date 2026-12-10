@@ -123,6 +123,7 @@ export default async function WatchPage({
     <>
       {result?.status === "ok" ? (
         <WatchPlayer
+          key={result.plan.videoId}
           plan={result.plan}
           startParam={parseStartParam(first(query.t))}
           override={sourceParam(first(query.source))}
