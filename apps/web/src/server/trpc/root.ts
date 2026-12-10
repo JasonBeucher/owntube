@@ -10,7 +10,6 @@ import { searchRouter } from "@/server/trpc/routers/search";
 import { settingsRouter } from "@/server/trpc/routers/settings";
 import { shortsRouter } from "@/server/trpc/routers/shorts";
 import { sponsorblockRouter } from "@/server/trpc/routers/sponsorblock";
-import { statsRouter } from "@/server/trpc/routers/stats";
 import { subscriptionsRouter } from "@/server/trpc/routers/subscriptions";
 import { takeoutRouter } from "@/server/trpc/routers/takeout";
 import { tasteRouter } from "@/server/trpc/routers/taste";
@@ -29,7 +28,6 @@ export const appRouter = router({
   shorts: shortsRouter,
   settings: settingsRouter,
   sponsorblock: sponsorblockRouter,
-  stats: statsRouter,
   subscriptions: subscriptionsRouter,
   takeout: takeoutRouter,
   taste: tasteRouter,

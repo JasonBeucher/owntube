@@ -1,97 +1,173 @@
 "use client";
 
+import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
-import { useCallback, useState } from "react";
-import { WatchMiniPlayer } from "@/components/player/watch-mini-player";
-import { PixelSky } from "@/components/shell/pixel-sky";
-import { ShellBottomNav } from "@/components/shell/shell-bottom-nav";
+import { type ReactNode, useEffect, useState } from "react";
+import { SearchBox } from "@/components/search/search-box";
 import {
-  SIDEBAR_CLOSE_BUTTON_ID,
-  TOPBAR_OPEN_BUTTON_ID,
-} from "@/components/shell/shell-menu-button";
-import { ShellSidebar } from "@/components/shell/shell-sidebar";
-import { ShellTopbar } from "@/components/shell/shell-topbar";
-import { StyleSwitcher } from "@/components/shell/style-switcher";
-import { useHydrated } from "@/hooks/use-hydrated";
-import { SKY_BEHIND_LAYOUTS } from "@/lib/theme-appearance";
-import { useThemeStore } from "@/stores/theme-store";
+  AccountMenu,
+  type ShellAccount,
+} from "@/components/shell/account-menu";
+import { BrandLogo } from "@/components/shell/brand-logo";
+import {
+  isNavItemActive,
+  NAV_ITEMS,
+  type NavItem,
+} from "@/components/shell/nav-items";
+import { IconButton } from "@/components/ui/button";
+import {
+  IconHome,
+  IconHomeFilled,
+  IconLibrary,
+  IconSearch,
+  IconShorts,
+  IconSubscriptions,
+} from "@/components/ui/icons";
+import { Toaster } from "@/components/ui/toast";
+import { cn } from "@/lib/utils";
 
-/**
- * Each sidebar toggle disappears (or turns inert) once used, so focus moves to
- * the other one after the re-render instead of dropping to <body>.
- */
-function focusAfterRender(elementId: string) {
-  window.requestAnimationFrame(() => {
-    document.getElementById(elementId)?.focus();
-  });
+/** Routes whose top artwork runs under a transparent header. */
+function hasHeroUnderHeader(pathname: string): boolean {
+  return pathname === "/" || pathname.startsWith("/channel/");
 }
 
-type AppShellProps = {
-  children: ReactNode;
-  topbarRight: ReactNode;
-  bottomNavAccount: ReactNode;
-  isLoggedIn: boolean;
-};
+function NavIcon({ item, active }: { item: NavItem; active: boolean }) {
+  switch (item.icon) {
+    case "home":
+      return active ? <IconHomeFilled size={22} /> : <IconHome size={22} />;
+    case "subscriptions":
+      return <IconSubscriptions size={22} />;
+    case "shorts":
+      return <IconShorts size={22} />;
+    case "library":
+      return <IconLibrary size={22} />;
+  }
+}
+
+function useScrolledPastTop(): boolean {
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const update = () => setScrolled(window.scrollY > 8);
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    return () => window.removeEventListener("scroll", update);
+  }, []);
+  return scrolled;
+}
 
 export function AppShell({
+  account,
   children,
-  topbarRight,
-  bottomNavAccount,
-  isLoggedIn,
-}: AppShellProps) {
+}: {
+  account: ShellAccount;
+  children: ReactNode;
+}) {
   const pathname = usePathname();
-  const isShortsRoute =
-    pathname === "/shorts" || pathname.startsWith("/shorts?");
-  // The sidebar only exists from 901px up (below that the bottom nav takes
-  // over), so it starts open and the server render already matches desktop.
-  const [sidebarOpen, setSidebarOpen] = useState(true);
-  const closeSidebar = useCallback(() => {
-    setSidebarOpen(false);
-    focusAfterRender(TOPBAR_OPEN_BUTTON_ID);
-  }, []);
-  const openSidebar = useCallback(() => {
-    setSidebarOpen(true);
-    focusAfterRender(SIDEBAR_CLOSE_BUTTON_ID);
-  }, []);
-  const homeLayout = useThemeStore((state) => state.homeLayout);
-  const hydrated = useHydrated();
-  // The Backdrop and Drift home layouts show the animated sky behind the scrolling page.
-  const skyBackdrop =
-    hydrated && pathname === "/" && SKY_BEHIND_LAYOUTS.has(homeLayout);
+  const scrolled = useScrolledPastTop();
+  const transparentHeader = hasHeroUnderHeader(pathname) && !scrolled;
+  const navItems = NAV_ITEMS.filter((item) => account || !item.requiresAccount);
+  const isShorts = pathname === "/shorts";
+  const isWatch = pathname.startsWith("/watch/");
 
   return (
-    <div className="flex h-[100dvh] w-full overflow-hidden bg-[hsl(var(--background))] text-[hsl(var(--foreground))]">
-      <ShellSidebar
-        open={sidebarOpen}
-        onClose={closeSidebar}
-        isLoggedIn={isLoggedIn}
-      />
-      <div className="relative flex min-w-0 flex-1 flex-col">
-        {skyBackdrop ? (
-          <div className="ot-sky-block absolute inset-0" aria-hidden>
-            <PixelSky />
+    <div className="min-h-dvh">
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[70] focus:rounded-card focus:bg-inverse focus:px-4 focus:py-2 focus:text-inverse-fg"
+      >
+        Skip to content
+      </a>
+      <header
+        className={cn(
+          "fixed inset-x-0 top-0 z-40 transition-colors duration-200",
+          transparentHeader
+            ? "bg-gradient-to-b from-[rgb(var(--scrim)/0.7)] to-transparent text-white"
+            : "border-b border-line bg-bg/92 backdrop-blur-md",
+          isShorts && "max-md:hidden",
+        )}
+      >
+        <div className="gutter flex h-14 items-center gap-6 md:h-[72px] lg:gap-9">
+          <BrandLogo markSize={28} />
+          <nav
+            aria-label="Main"
+            className="hidden items-center gap-6 text-md font-medium md:flex"
+          >
+            {navItems.map((item) => {
+              const active = isNavItemActive(item.href, pathname);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "relative py-2 transition-colors after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full",
+                    active
+                      ? "font-bold after:bg-current"
+                      : transparentHeader
+                        ? "text-white/80 hover:text-white"
+                        : "text-fg-2 hover:text-fg",
+                  )}
+                >
+                  {item.label}
+                </Link>
+              );
+            })}
+          </nav>
+          <div className="ml-auto flex items-center gap-2">
+            <SearchBox className="hidden w-[min(380px,32vw)] lg:block" />
+            <IconButton
+              asChild
+              label="Search"
+              className={cn("lg:hidden", transparentHeader && "text-white")}
+            >
+              <Link href="/search">
+                <IconSearch size={22} />
+              </Link>
+            </IconButton>
+            <AccountMenu account={account} />
           </div>
-        ) : null}
-        <ShellTopbar
-          sidebarOpen={sidebarOpen}
-          onOpenMenu={openSidebar}
-          topbarRight={topbarRight}
-          hiddenOnMobile={isShortsRoute}
-        />
-        <div
-          className={
-            isShortsRoute
-              ? "relative min-h-0 flex-1 overflow-hidden"
-              : "relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
-          }
-        >
-          {children}
         </div>
-        <ShellBottomNav account={bottomNavAccount} />
-      </div>
-      <WatchMiniPlayer isLoggedIn={isLoggedIn} />
-      <StyleSwitcher isLoggedIn={isLoggedIn} hidden={isShortsRoute} />
+      </header>
+
+      <main
+        id="main"
+        className={cn(
+          "pb-[calc(72px+env(safe-area-inset-bottom))] md:pb-16",
+          hasHeroUnderHeader(pathname) ? "pt-0" : "pt-14 md:pt-[72px]",
+          isShorts && "max-md:pt-0",
+          isWatch && "max-md:pb-6",
+        )}
+      >
+        {children}
+      </main>
+
+      <nav
+        aria-label="Main"
+        className={cn(
+          "fixed inset-x-0 bottom-0 z-40 flex border-t border-line bg-bg/95 px-2 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden",
+          isWatch && "hidden",
+        )}
+      >
+        {navItems.map((item) => {
+          const active = isNavItemActive(item.href, pathname);
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              aria-current={active ? "page" : undefined}
+              className={cn(
+                "flex min-h-14 flex-1 flex-col items-center justify-center gap-1 text-[11px] font-semibold",
+                active ? "text-fg" : "text-muted",
+              )}
+            >
+              <NavIcon item={item} active={active} />
+              {item.shortLabel}
+            </Link>
+          );
+        })}
+      </nav>
+
+      <Toaster />
     </div>
   );
 }

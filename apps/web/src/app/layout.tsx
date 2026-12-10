@@ -1,31 +1,34 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, JetBrains_Mono, Pixelify_Sans } from "next/font/google";
+import { Inter, Inter_Tight, Pixelify_Sans } from "next/font/google";
 import type { ReactNode } from "react";
 import { Providers } from "@/app/providers";
-import { UserNav } from "@/components/auth/user-nav";
-import { SwRegister } from "@/components/pwa/sw-register";
-import { FaviconInitScript } from "@/components/settings/favicon-init-script";
 import { AppShell } from "@/components/shell/app-shell";
-import { MobileAccountMenu } from "@/components/shell/mobile-account-menu";
-import { UiScale } from "@/components/shell/ui-scale";
+import { ServiceWorkerRegister } from "@/components/shell/service-worker-register";
 import { UpstreamOriginsScript } from "@/components/shell/upstream-origins-script";
 import { FAVICON_VERSION } from "@/lib/favicon";
-import { auth } from "@/server/auth";
+import {
+  THEME_BACKGROUND,
+  THEME_BOOT_SCRIPT,
+  type ThemePreference,
+} from "@/lib/theme";
+import { getViewer } from "@/server/viewer";
 import "./globals.css";
-
-const pixelifySans = Pixelify_Sans({
-  variable: "--font-pixelify",
-  subsets: ["latin"],
-});
 
 const inter = Inter({
   variable: "--font-inter",
   subsets: ["latin"],
 });
 
-const jetbrainsMono = JetBrains_Mono({
-  variable: "--font-jetbrains-mono",
+const interTight = Inter_Tight({
+  variable: "--font-inter-tight",
   subsets: ["latin"],
+  weight: ["600", "700", "800"],
+});
+
+const pixelifySans = Pixelify_Sans({
+  variable: "--font-pixelify",
+  subsets: ["latin"],
+  weight: ["600"],
 });
 
 export const metadata: Metadata = {
@@ -47,38 +50,53 @@ export const metadata: Metadata = {
   },
 };
 
-export const viewport: Viewport = {
-  viewportFit: "cover",
-};
+export async function generateViewport(): Promise<Viewport> {
+  const viewer = await getViewer();
+  const preference = viewer?.settings.theme ?? "system";
+  return {
+    viewportFit: "cover",
+    themeColor:
+      preference === "system"
+        ? [
+            {
+              media: "(prefers-color-scheme: light)",
+              color: THEME_BACKGROUND.light,
+            },
+            {
+              media: "(prefers-color-scheme: dark)",
+              color: THEME_BACKGROUND.dark,
+            },
+          ]
+        : THEME_BACKGROUND[preference],
+  };
+}
 
 export default async function RootLayout({
   children,
-}: Readonly<{
-  children: ReactNode;
-}>) {
-  const session = await auth();
-  const isLoggedIn = Boolean(session?.user?.id);
+}: Readonly<{ children: ReactNode }>) {
+  const viewer = await getViewer();
+  const preference: ThemePreference = viewer?.settings.theme ?? "system";
 
   return (
-    // Font variables live on <html> so tokens declared on :root can resolve them.
+    // The boot script resolves "system" before paint, so the server value may differ.
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${pixelifySans.variable} ${inter.variable} ${jetbrainsMono.variable}`}
+      data-theme={preference === "system" ? "dark" : preference}
+      data-theme-preference={preference}
+      className={`${inter.variable} ${interTight.variable} ${pixelifySans.variable}`}
     >
       <head>
-        <FaviconInitScript />
+        <script
+          // biome-ignore lint/security/noDangerouslySetInnerHtml: theme must apply before first paint
+          dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }}
+        />
         <UpstreamOriginsScript />
       </head>
-      <body className="font-sans antialiased">
-        <Providers isLoggedIn={isLoggedIn}>
-          <UiScale />
-          <SwRegister />
-          <AppShell
-            isLoggedIn={isLoggedIn}
-            topbarRight={<UserNav />}
-            bottomNavAccount={<MobileAccountMenu />}
-          >
+      <body>
+        <Providers>
+          <ServiceWorkerRegister />
+          <AppShell account={viewer ? { email: viewer.email } : null}>
             {children}
           </AppShell>
         </Providers>

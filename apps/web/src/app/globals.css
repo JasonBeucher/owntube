@@ -1,470 +1,206 @@
 @import "tailwindcss";
-@import "vidstack/styles/defaults.css";
-@import "vidstack/styles/community-skin/video.css";
-
-/* Night is the only dark sky: `dark:` utilities follow it, not the OS setting. */
-@custom-variant dark (&:where([data-visual-theme="night"], [data-visual-theme="night"] *));
 
 /*
- * owntube UI — pixel sky. Flat, square, light pages; the sky shows up as
- * hard-stepped color bands with dithered edges and drifting pixel clouds.
- * One palette per time of day (html[data-visual-theme]); UI tokens are HSL
- * triplets used as hsl(var(--token)), sky colors are plain CSS colors.
+ * Two themes, dark by default. `html[data-theme]` is set on the server from the
+ * account setting, or before paint by the theme script when it follows the system.
  */
-:root {
-  --primary: var(--brand);
-  --ring: var(--brand);
-  --radius-card: 0px;
-  --radius-shell: 0px;
-  /* Duration plates stay dark in every variant. */
-  --plate: 228 40% 8%;
-  --plate-foreground: 0 0% 98%;
-  --sky-bands: linear-gradient(
-    180deg,
-    var(--sky-1) 0 16.66%,
-    var(--sky-2) 0 33.33%,
-    var(--sky-3) 0 50%,
-    var(--sky-4) 0 66.66%,
-    var(--sky-5) 0 83.33%,
-    var(--sky-6) 0
-  );
-  --sky-steps: linear-gradient(
-    90deg,
-    var(--sky-1) 0 16.66%,
-    var(--sky-2) 0 33.33%,
-    var(--sky-3) 0 50%,
-    var(--sky-4) 0 66.66%,
-    var(--sky-5) 0 83.33%,
-    var(--sky-6) 0
-  );
-}
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 :root,
-:root[data-visual-theme="day"] {
-  --background: 216 100% 98%;
-  --foreground: 222 55% 12%;
-  --card: 0 0% 100%;
-  --card-foreground: 222 55% 12%;
-  --muted: 214 70% 94%;
-  --muted-foreground: 220 22% 38%;
-  --accent: 214 70% 94%;
-  --accent-foreground: 222 55% 12%;
-  --secondary: 214 70% 94%;
-  --secondary-foreground: 222 55% 12%;
-  --brand: 218 74% 47%;
-  --primary-foreground: 0 0% 100%;
-  --destructive: 0 72% 44%;
-  --border: 216 40% 86%;
-  --sky-1: #2f6fde;
-  --sky-2: #3d82ea;
-  --sky-3: #4f95f2;
-  --sky-4: #64a8f7;
-  --sky-5: #7dbcfb;
-  --sky-6: #a6d4fd;
-  --sky-cloud: #ffffff;
-  --sky-cloud-shade: #cfe3f7;
-  --sky-sun: #ffd84a;
-  --sky-moon: #fff6c8;
-  --sky-star: #ffffff;
-  color-scheme: light;
-}
-
-:root[data-visual-theme="sunset"] {
-  --background: 30 100% 97%;
-  --foreground: 270 45% 14%;
-  --card: 0 0% 100%;
-  --card-foreground: 270 45% 14%;
-  --muted: 24 80% 93%;
-  --muted-foreground: 290 15% 38%;
-  --accent: 24 80% 93%;
-  --accent-foreground: 270 45% 14%;
-  --secondary: 24 80% 93%;
-  --secondary-foreground: 270 45% 14%;
-  --brand: 7 62% 48%;
-  --primary-foreground: 0 0% 100%;
-  --destructive: 0 72% 42%;
-  --border: 20 45% 86%;
-  --sky-1: #2b1b4d;
-  --sky-2: #4a2266;
-  --sky-3: #7a2b72;
-  --sky-4: #b8406f;
-  --sky-5: #ee6a5a;
-  --sky-6: #ffa255;
-  --sky-cloud: #ffc6a8;
-  --sky-cloud-shade: #e88a8a;
-  --sky-sun: #ffd36b;
-  --sky-moon: #fff0c8;
-  --sky-star: #ffe9d6;
-  color-scheme: light;
-}
-
-:root[data-visual-theme="night"] {
-  --background: 230 55% 7%;
-  --foreground: 228 100% 95%;
-  --card: 230 45% 11%;
-  --card-foreground: 228 100% 95%;
-  --muted: 230 40% 15%;
-  --muted-foreground: 230 30% 74%;
-  --accent: 230 40% 15%;
-  --accent-foreground: 228 100% 95%;
-  --secondary: 230 40% 15%;
-  --secondary-foreground: 228 100% 95%;
-  --brand: 187 100% 75%;
-  --primary-foreground: 230 60% 7%;
-  --destructive: 0 90% 70%;
-  --border: 230 35% 21%;
-  --sky-1: #070b1e;
-  --sky-2: #0b1230;
-  --sky-3: #101a42;
-  --sky-4: #162456;
-  --sky-5: #1d2f6b;
-  --sky-6: #263b80;
-  --sky-cloud: #3a4a8a;
-  --sky-cloud-shade: #2a3670;
-  --sky-sun: #ffd84a;
-  --sky-moon: #f3f0d0;
-  --sky-star: #ffffff;
+[data-theme="dark"] {
   color-scheme: dark;
+  --bg: #0a0c11;
+  --surface: #141821;
+  --raised: #1c2130;
+  --raised-hover: #262c3a;
+  --line: #262c3a;
+  --outline: #3a4150;
+  --fg: #f5f6f8;
+  --fg-2: #dde1e8;
+  --muted: #a9b0be;
+  --accent: #4f95f2;
+  --accent-fg: #0a0c11;
+  --reason: #8fc0fa;
+  --badge: #64a8f7;
+  --badge-fg: #0a0c11;
+  --live: #f0645a;
+  --ok: #4cc38a;
+  --warn: #f5b041;
+  --inverse: #f5f6f8;
+  --inverse-fg: #0a0c11;
+  --scrim: 10 12 17;
+  --shadow: 0 12px 30px rgb(0 0 0 / 0.5);
 }
 
-:root[data-visual-theme="dawn"] {
-  --background: 280 100% 98%;
-  --foreground: 250 35% 18%;
-  --card: 0 0% 100%;
-  --card-foreground: 250 35% 18%;
-  --muted: 275 60% 95%;
-  --muted-foreground: 255 15% 42%;
-  --accent: 275 60% 95%;
-  --accent-foreground: 250 35% 18%;
-  --secondary: 275 60% 95%;
-  --secondary-foreground: 250 35% 18%;
-  --brand: 250 60% 56%;
-  --primary-foreground: 0 0% 100%;
-  --destructive: 0 72% 44%;
-  --border: 270 35% 88%;
-  --sky-1: #6b7fd6;
-  --sky-2: #8f8fe0;
-  --sky-3: #b49be0;
-  --sky-4: #d9a6d6;
-  --sky-5: #f5b8c4;
-  --sky-6: #ffd6be;
-  --sky-cloud: #fff4f6;
-  --sky-cloud-shade: #e9c6d8;
-  --sky-sun: #fff0a8;
-  --sky-moon: #fff6dc;
-  --sky-star: #ffffff;
+[data-theme="light"] {
   color-scheme: light;
-}
-
-/* Square corners everywhere (pixel sky); only rounded-full keeps circles. */
-@theme {
-  --radius-xs: 0px;
-  --radius-sm: 0px;
-  --radius-md: 0px;
-  --radius-lg: 0px;
-  --radius-xl: 0px;
-  --radius-2xl: 0px;
-  --radius-3xl: 0px;
-  --radius-4xl: 0px;
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --raised: #eef0f4;
+  --raised-hover: #e2e6ec;
+  --line: #dde1e8;
+  --outline: #b8becb;
+  --fg: #0e1118;
+  --fg-2: #3a4150;
+  --muted: #5b6372;
+  --accent: #1f63d1;
+  --accent-fg: #ffffff;
+  --reason: #1f55b5;
+  --badge: #1f63d1;
+  --badge-fg: #ffffff;
+  --live: #c8372d;
+  --ok: #1e8a57;
+  --warn: #a8650b;
+  --inverse: #0e1118;
+  --inverse-fg: #ffffff;
+  --scrim: 14 17 24;
+  --shadow: 0 12px 30px rgb(14 17 24 / 0.18);
 }
 
 @theme inline {
-  --color-background: hsl(var(--background));
-  --color-foreground: hsl(var(--foreground));
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-raised-hover: var(--raised-hover);
+  --color-line: var(--line);
+  --color-outline: var(--outline);
+  --color-fg: var(--fg);
+  --color-fg-2: var(--fg-2);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-reason: var(--reason);
+  --color-badge: var(--badge);
+  --color-badge-fg: var(--badge-fg);
+  --color-live: var(--live);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-inverse: var(--inverse);
+  --color-inverse-fg: var(--inverse-fg);
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
+  --font-display:
+    var(--font-inter-tight), var(--font-inter), ui-sans-serif, sans-serif;
   --font-pixel: var(--font-pixelify), ui-monospace, monospace;
+  --shadow-float: var(--shadow);
+}
+
+@theme {
+  --radius-badge: 4px;
+  --radius-card: 8px;
+  --radius-panel: 12px;
+  --radius-bar: 18px;
+  --text-hero: 4rem;
+  --text-hero--line-height: 0.95;
+  --text-h1: 2.5rem;
+  --text-h1--line-height: 1.05;
+  --text-h2: 1.3125rem;
+  --text-h2--line-height: 1.2;
+  --text-lg: 1.0625rem;
+  --text-lg--line-height: 1.55;
+  --text-md: 0.9375rem;
+  --text-md--line-height: 1.4;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.4;
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1.35;
 }
 
 @layer base {
-  ::selection {
-    background: hsl(var(--primary));
-    color: hsl(var(--primary-foreground));
+  html {
+    background: var(--bg);
+    -webkit-tap-highlight-color: transparent;
   }
 
   body {
-    background: hsl(var(--background));
-    color: hsl(var(--foreground));
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-sans);
+    font-size: var(--text-md);
+    line-height: 1.4;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--accent) 35%, transparent);
   }
 
   :focus-visible {
-    outline: 2px solid hsl(var(--ring));
+    outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
+
+  button,
+  [role="button"] {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: default;
+  }
 }
 
-@layer components {
-  /* Legacy names kept so un-migrated screens follow the active palette. */
-  .ot-brand-gradient {
-    background: hsl(var(--primary));
-    color: hsl(var(--primary-foreground));
+/* Page side padding: 16 on phones, 24 on tablets, 48 on desktops. */
+@utility gutter {
+  padding-inline: 1rem;
+  @media (width >= 40rem) {
+    padding-inline: 1.5rem;
   }
-
-  .ot-brand-shadow {
-    box-shadow: none;
+  @media (width >= 64rem) {
+    padding-inline: 3rem;
   }
+}
 
-  .ot-surface-card {
-    border: 1px solid hsl(var(--border));
-    background: hsl(var(--card));
+@utility gutter-scroll {
+  scroll-padding-inline: 1rem;
+  @media (width >= 40rem) {
+    scroll-padding-inline: 1.5rem;
   }
-
-  .ot-mono-data {
-    font-family: var(--font-mono);
-    font-variant-numeric: tabular-nums;
+  @media (width >= 64rem) {
+    scroll-padding-inline: 3rem;
   }
+}
 
-  /* Square "you are here" block shared by nav, kickers and credit lines. */
-  .ot-marker {
-    display: inline-block;
-    width: 8px;
-    height: 8px;
-    flex-shrink: 0;
-    background: hsl(var(--primary));
-  }
+/* Frosted control surface over video or artwork. */
+@utility glass {
+  background: rgb(22 26 36 / 0.55);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+}
 
-  .ot-shell-nav-link {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    padding: 0.4375rem 0.75rem 0.4375rem 0;
-    font-size: 0.9375rem;
-    font-weight: 500;
-    color: hsl(var(--muted-foreground));
-    transition: color 0.15s ease;
-  }
+@utility glass-light {
+  background: rgb(255 255 255 / 0.16);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
 
-  .ot-shell-nav-link::before {
-    content: "";
-    width: 8px;
-    height: 8px;
-    flex-shrink: 0;
-    background: transparent;
-  }
-
-  .ot-shell-nav-link:hover {
-    color: hsl(var(--foreground));
-  }
-
-  .ot-shell-nav-link--active {
-    color: hsl(var(--foreground));
-    font-weight: 700;
-  }
-
-  .ot-shell-nav-link--active::before {
-    background: hsl(var(--primary));
-  }
-
-  /* Titles clamp to 2 lines without reserving empty line space. */
-  .ot-video-card-title {
-    display: -webkit-box;
-    overflow: hidden;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    min-height: 0;
-  }
-
-  /* Hover drops a stepped sky shadow behind the frame, in two pixel jumps. */
-  .ot-video-card-thumbnail {
-    transition:
-      transform 0.12s steps(2, end),
-      box-shadow 0.12s steps(2, end);
-  }
-
-  /* Resting drop shadow of the home hero frame; declared here (not as a
-     utility) so the hover shadow below can replace it. */
-  .ot-hero-thumbnail {
-    box-shadow: 8px 8px 0 rgb(0 0 0 / 0.22);
-  }
-
-  .ot-video-card:hover .ot-video-card-thumbnail,
-  .ot-video-card:focus-within .ot-video-card-thumbnail {
-    transform: translate(-4px, -4px);
-    box-shadow:
-      4px 4px 0 var(--sky-3),
-      8px 8px 0 var(--sky-5);
-  }
-
-  .ot-video-card:hover .ot-video-card-title {
-    color: hsl(var(--primary));
-  }
-
-  /* Solid block with a hard pixel drop shadow, for content laid over the sky. */
-  .ot-panel {
-    background: hsl(var(--card));
-    color: hsl(var(--card-foreground));
-    box-shadow: 8px 8px 0 rgb(0 0 0 / 0.18);
-  }
-
-  /* Pull a block out to the page edges (and over the top padding). */
-  .ot-bleed {
-    margin-inline: calc(-1 * var(--page-gutter));
-  }
-
-  .ot-bleed-top {
-    margin-top: calc(-1 * var(--page-top));
-  }
-
-  .ot-shelf {
-    scrollbar-width: thin;
-    scrollbar-color: var(--sky-3) transparent;
-  }
-
-  /* Bento tiles: two columns on phones, four then six on wider screens. */
-  .ot-mosaic {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-auto-rows: 150px;
-    grid-auto-flow: dense;
-    gap: 16px;
-  }
-
-  @media (min-width: 768px) {
-    .ot-mosaic {
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      grid-auto-rows: 190px;
-      gap: 20px;
-    }
-  }
-
-  @media (min-width: 1700px) {
-    .ot-mosaic {
-      grid-template-columns: repeat(6, minmax(0, 1fr));
-    }
-  }
-
-  /* Loose masonry columns; panels bob by one pixel step, out of phase. */
-  .ot-drift {
-    columns: 300px;
-    column-gap: 28px;
-  }
-
-  .ot-drift > li {
-    break-inside: avoid;
-    margin-bottom: 28px;
-    animation: ot-bob 4s steps(1, end) infinite;
-  }
-
-  .ot-drift > li:nth-child(3n + 1) {
-    animation-delay: -1.3s;
-  }
-
-  .ot-drift > li:nth-child(3n + 2) {
-    animation-delay: -2.6s;
-  }
-
-  /* Horizontal run of the six sky colors, used as section rules. */
-  .ot-sky-steps {
-    background: var(--sky-steps);
-  }
-
-  /* Sky block: hard color bands with a dithered checker row on every edge. */
-  .ot-sky-block {
-    position: relative;
-    overflow: hidden;
-    isolation: isolate;
-    /* Clouds drift across the block's own width (cqw units). */
-    container-type: inline-size;
-    background:
-      repeating-conic-gradient(var(--sky-2) 0 25%, var(--sky-1) 0 50%) 0 16.66%
-      / 8px 8px repeat-x,
-      repeating-conic-gradient(var(--sky-3) 0 25%, var(--sky-2) 0 50%) 0 33.33%
-      / 8px 8px repeat-x,
-      repeating-conic-gradient(var(--sky-4) 0 25%, var(--sky-3) 0 50%) 0 50% /
-      8px 8px repeat-x,
-      repeating-conic-gradient(var(--sky-5) 0 25%, var(--sky-4) 0 50%) 0 66.66%
-      / 8px 8px repeat-x,
-      repeating-conic-gradient(var(--sky-6) 0 25%, var(--sky-5) 0 50%) 0 83.33%
-      / 8px 8px repeat-x,
-      var(--sky-bands);
-  }
-
-  .ot-sky {
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    pointer-events: none;
-  }
-
-  .ot-sky-cloud {
-    position: absolute;
-    left: 0;
-    animation: ot-cloud-drift linear infinite;
-    animation-timing-function: steps(600, end);
-  }
-
-  .ot-sky-sun,
-  .ot-sky-moon {
-    position: absolute;
-    top: 9%;
-    right: 6%;
-    width: 72px;
-  }
-
-  .ot-sky-moon,
-  .ot-sky-star {
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
     display: none;
   }
-
-  .ot-sky-star {
-    position: absolute;
-    width: 3px;
-    height: 3px;
-    background: var(--sky-star);
-    animation: ot-twinkle 2.4s steps(1, end) infinite;
-  }
 }
 
-[data-visual-theme="sunset"] .ot-sky-sun {
-  top: 52%;
-  right: 3%;
-  width: 112px;
+@utility clamp-2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
-[data-visual-theme="dawn"] .ot-sky-sun {
-  top: 64%;
-  right: 5%;
-  width: 84px;
+@utility outline-number {
+  color: transparent;
+  -webkit-text-stroke: 3px var(--outline);
 }
 
-[data-visual-theme="night"] .ot-sky-sun {
-  display: none;
-}
-
-[data-visual-theme="night"] .ot-sky-moon,
-[data-visual-theme="night"] .ot-sky-star {
-  display: block;
-}
-
-@keyframes ot-cloud-drift {
-  from {
-    transform: translateX(-100%);
-  }
-  to {
-    transform: translateX(100cqw);
-  }
-}
-
-@keyframes ot-bob {
-  50% {
-    transform: translateY(-4px);
-  }
-}
-
-@keyframes ot-twinkle {
-  50% {
-    opacity: 0.25;
-  }
-}
-
-@keyframes ot-fade-slide {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
+/* Cards lift 4% on hover after a 300 ms dwell so a pointer passing over a rail stays calm. */
+@utility card-lift {
+  transition: transform 180ms ease-out;
+  transition-delay: 0ms;
+  @media (hover: hover) {
+    &:hover {
+      transform: scale(1.04);
+      transition-delay: 300ms;
+    }
   }
 }
 
@@ -477,111 +213,54 @@
   }
 }
 
-/* Player center hint (play/pause): pop in, hold, fade out. */
-@keyframes ot-hint-fade {
-  0% {
+@keyframes ot-rise {
+  from {
     opacity: 0;
-    transform: scale(0.88);
+    transform: translateY(8px);
   }
-  12% {
+  to {
     opacity: 1;
-    transform: scale(1);
-  }
-  78% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  100% {
-    opacity: 0;
-    transform: scale(1.06);
+    transform: translateY(0);
   }
 }
 
-/* Like/dislike/save icon pop on activation. */
-@keyframes ot-pop {
-  0% {
-    transform: scale(0.9);
+@keyframes ot-shimmer {
+  from {
+    background-position: 100% 0;
   }
-  60% {
-    transform: scale(1.18);
-  }
-  100% {
-    transform: scale(1);
+  to {
+    background-position: -100% 0;
   }
 }
 
-/* Honor the OS-level motion preference: collapse animations and transitions
-   to near-instant so content is still reachable without movement.
-   !important is required to override Tailwind utility declarations. */
+@utility animate-fade-in {
+  animation: ot-fade-in 180ms ease-out both;
+}
+
+@utility animate-rise {
+  animation: ot-rise 180ms ease-out both;
+}
+
+@utility skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--surface) 0%,
+    var(--raised) 50%,
+    var(--surface) 100%
+  );
+  background-size: 200% 100%;
+  animation: ot-shimmer 1.4s linear infinite;
+}
+
+/* Unlayered on purpose: it outranks every Tailwind layer without !important. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
-    /* biome-ignore lint/complexity/noImportantStyles: must out-rank utility classes */
-    animation-duration: 0.01ms !important;
-    /* biome-ignore lint/complexity/noImportantStyles: must out-rank utility classes */
-    animation-iteration-count: 1 !important;
-    /* biome-ignore lint/complexity/noImportantStyles: must out-rank utility classes */
-    transition-duration: 0.01ms !important;
-    /* biome-ignore lint/complexity/noImportantStyles: must out-rank utility classes */
-    scroll-behavior: auto !important;
+    animation-duration: 0.01ms;
+    animation-iteration-count: 1;
+    transition-duration: 0.01ms;
+    transition-delay: 0ms;
+    scroll-behavior: auto;
   }
-}
-
-.ot-page {
-  --page-gutter: 32px;
-  --page-top: 32px;
-  margin-left: auto;
-  margin-right: auto;
-  max-width: 2200px;
-  padding: var(--page-top) var(--page-gutter) 96px;
-}
-
-@media (max-width: 1280px) {
-  .ot-page {
-    --page-gutter: 24px;
-  }
-}
-
-@media (max-width: 640px) {
-  .ot-page {
-    --page-gutter: 16px;
-    --page-top: 16px;
-    padding-bottom: 64px;
-  }
-}
-
-/*
- * Fluid video grids: compact on scaled HiDPI (~1080 CSS px), larger cards on native 1440p+.
- * clamp(min, preferred vw, max) grows column width with viewport without fixed breakpoints.
- */
-.ot-video-grid {
-  display: grid;
-  align-items: start;
-  grid-template-columns: repeat(
-      auto-fill,
-      minmax(min(100%, clamp(240px, 17vw, 360px)), 1fr)
-    );
-  column-gap: 20px;
-  row-gap: 2rem;
-}
-
-/* Column gap must match LARGE_VIDEO_GRID_COLUMN_GAP_PX (shorts shelf sizing). */
-.ot-video-grid--large {
-  grid-template-columns: repeat(
-      auto-fill,
-      minmax(min(100%, clamp(280px, 22vw, 480px)), 1fr)
-    );
-  column-gap: 28px;
-  row-gap: 2.5rem;
-}
-
-.ot-video-grid--short {
-  grid-template-columns: repeat(
-      auto-fill,
-      minmax(min(100%, clamp(140px, 12vw, 210px)), 1fr)
-    );
-  column-gap: 0.75rem;
-  row-gap: 1.5rem;
-  justify-items: center;
 }

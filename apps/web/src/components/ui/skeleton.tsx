@@ -1,19 +1,15 @@
-import type * as React from "react";
+import type { HTMLAttributes } from "react";
 import { cn } from "@/lib/utils";
 
-function Skeleton({
+export function Skeleton({
   className,
   ...props
-}: React.HTMLAttributes<HTMLDivElement>) {
+}: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn(
-        "animate-pulse rounded-md bg-[hsl(var(--muted))]",
-        className,
-      )}
+      aria-hidden="true"
+      className={cn("skeleton rounded-card", className)}
       {...props}
     />
   );
 }
-
-export { Skeleton };

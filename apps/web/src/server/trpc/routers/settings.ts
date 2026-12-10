@@ -2,7 +2,6 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { defaultPlaybackQualitySchema } from "@/lib/default-playback-quality";
 import { sponsorBlockCategorySchema } from "@/lib/sponsorblock";
-import { VISUAL_THEMES } from "@/lib/theme-appearance";
 import {
   interactions,
   subscriptions,
@@ -32,11 +31,8 @@ import { protectedProcedure, router } from "@/server/trpc/init";
 const settingsPatchSchema = z.object({
   // Bare enums, not `appSettingsSchema.shape.X.optional()`: Zod 4 fills the
   // inner `.default()` for absent keys, which made every partial update reset
-  // theme/visualTheme to their defaults.
+  // the theme to its default.
   theme: themeSchema.optional(),
-  // Strict on input: the stored-value fallback to the default sky
-  // (`visualThemeSchema`'s catch) must not turn a bad request into a reset.
-  visualTheme: z.enum(VISUAL_THEMES).optional(),
   pipedBaseUrl: z.string().max(512).optional(),
   invidiousBaseUrl: z.string().max(512).optional(),
   pipedBaseUrls: z.array(z.string().max(512)).max(8).optional(),
