@@ -4,9 +4,16 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { httpBatchStreamLink } from "@trpc/client";
 import { type ReactNode, useState } from "react";
 import superjson from "superjson";
+import { PlayerProvider } from "@/player/react/player-context";
 import { trpc } from "@/trpc/react";
 
-export function Providers({ children }: { children: ReactNode }) {
+export function Providers({
+  signedIn,
+  children,
+}: {
+  signedIn: boolean;
+  children: ReactNode;
+}) {
   const [queryClient] = useState(
     () =>
       new QueryClient({
@@ -37,7 +44,9 @@ export function Providers({ children }: { children: ReactNode }) {
 
   return (
     <trpc.Provider client={trpcClient} queryClient={queryClient}>
-      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      <QueryClientProvider client={queryClient}>
+        <PlayerProvider signedIn={signedIn}>{children}</PlayerProvider>
+      </QueryClientProvider>
     </trpc.Provider>
   );
 }

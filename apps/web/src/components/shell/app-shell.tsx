@@ -84,6 +84,8 @@ export function AppShell({
             ? "bg-gradient-to-b from-[rgb(var(--scrim)/0.7)] to-transparent text-white"
             : "border-b border-line bg-bg/92 backdrop-blur-md",
           isShorts && "max-md:hidden",
+          // The watch page player runs edge to edge with its own back button.
+          isWatch && "hidden",
         )}
       >
         <div className="gutter flex h-14 items-center gap-6 md:h-[72px] lg:gap-9">
@@ -133,7 +135,9 @@ export function AppShell({
         id="main"
         className={cn(
           "pb-[calc(72px+env(safe-area-inset-bottom))] md:pb-16",
-          hasHeroUnderHeader(pathname) ? "pt-0" : "pt-14 md:pt-[72px]",
+          hasHeroUnderHeader(pathname) || isWatch
+            ? "pt-0"
+            : "pt-14 md:pt-[72px]",
           isShorts && "max-md:pt-0",
           isWatch && "max-md:pb-6",
         )}

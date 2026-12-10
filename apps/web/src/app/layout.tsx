@@ -94,7 +94,7 @@ export default async function RootLayout({
         <UpstreamOriginsScript />
       </head>
       <body>
-        <Providers>
+        <Providers signedIn={viewer !== null}>
           <ServiceWorkerRegister />
           <AppShell account={viewer ? { email: viewer.email } : null}>
             {children}
