@@ -60,6 +60,25 @@ function heightFromQualityLabel(label: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/** Height a preference aims for; null for "best available". */
+export function heightForDefaultQuality(
+  preference: DefaultPlaybackQuality,
+): number | null {
+  switch (preference) {
+    case "best":
+      return null;
+    case "1080p":
+      return 1080;
+    case "720p":
+      return 720;
+    case "480p":
+      return 480;
+    case "360p":
+    case "360p-muxed":
+      return 360;
+  }
+}
+
 /** Pick a variant row index for the user's default quality preference. */
 export function variantIndexForDefaultQuality(
   variants: ReadonlyArray<{ label: string; t?: string }>,

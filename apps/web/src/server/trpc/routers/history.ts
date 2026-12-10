@@ -1,6 +1,7 @@
-import { and, desc, eq, inArray, like, or } from "drizzle-orm";
+import { and, desc, eq, like, or } from "drizzle-orm";
 import { z } from "zod";
 import { watchHistory } from "@/server/db/schema";
+import { latestResumeEntries } from "@/server/playback/resume";
 import { clearRecommendationCachesForUser } from "@/server/recommendation/engine";
 import { loadWatchedVideoIdsForRecommendations } from "@/server/recommendation/watched-videos";
 import { fetchVideoDetail } from "@/server/services/proxy";
@@ -213,37 +214,8 @@ export const historyRouter = router({
   resumePositions: protectedProcedure
     .input(z.object({ videoIds: z.array(z.string().min(1).max(64)).max(200) }))
     .query(({ ctx, input }) => {
-      if (input.videoIds.length === 0) return [];
-      const rows = ctx.db
-        .select({
-          videoId: watchHistory.videoId,
-          startedAt: watchHistory.startedAt,
-          positionSeconds: watchHistory.positionSeconds,
-          videoDurationSeconds: watchHistory.videoDurationSeconds,
-          completed: watchHistory.completed,
-        })
-        .from(watchHistory)
-        .where(
-          and(
-            eq(watchHistory.userId, ctx.userId),
-            eq(watchHistory.isDeleted, 0),
-            inArray(watchHistory.videoId, input.videoIds),
-          ),
-        )
-        .orderBy(desc(watchHistory.startedAt))
-        .all();
-
-      // A video can have several watches; the most recent one is the resume point.
-      const latest = new Map<string, (typeof rows)[number]>();
-      for (const row of rows) {
-        if (!latest.has(row.videoId)) latest.set(row.videoId, row);
-      }
-      return [...latest.values()].map((row) => ({
-        videoId: row.videoId,
-        positionSeconds: row.positionSeconds,
-        videoDurationSeconds: row.videoDurationSeconds,
-        completed: row.completed === 1,
-      }));
+      const latest = latestResumeEntries(ctx.db, ctx.userId, input.videoIds);
+      return [...latest].map(([videoId, entry]) => ({ videoId, ...entry }));
     }),
   softDelete: protectedProcedure
     .input(z.object({ id: z.number().int().positive() }))

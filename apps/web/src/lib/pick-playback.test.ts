@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildPlaybackCandidates,
   buildWatchPlayback,
   pickPlaybackForVidstack,
 } from "@/lib/pick-playback";
@@ -748,5 +749,59 @@ describe("pickPlaybackForVidstack (compat)", () => {
       }),
     );
     expect(r.src).toBe("https://g.example/1080.mp4");
+  });
+});
+
+describe("buildPlaybackCandidates", () => {
+  it("keeps progressive variants as a fallback when HLS is preferred", () => {
+    const c = buildPlaybackCandidates(
+      base({
+        hlsUrl: "https://h.example/playlist.m3u8",
+        videoSources: [{ url: "https://g.example/360.mp4", quality: "360p" }],
+      }),
+    );
+    expect(c.preferred).toBe("hls");
+    expect(c.hlsUrl).toBe("https://h.example/playlist.m3u8");
+    expect(c.variants.map((v) => v.label)).toEqual(["360p"]);
+  });
+
+  it("keeps the HLS manifest as a fallback when progressive is preferred", () => {
+    const c = buildPlaybackCandidates(
+      base({
+        hlsUrl: "https://h.example/playlist.m3u8",
+        videoSources: [{ url: "https://g.example/360.mp4", quality: "360p" }],
+      }),
+      { shorts: true },
+    );
+    expect(c.preferred).toBe("progressive");
+    expect(c.hlsUrl).toBe("https://h.example/playlist.m3u8");
+  });
+
+  it("offers only the manifest for live streams", () => {
+    const c = buildPlaybackCandidates(
+      base({
+        isLive: true,
+        hlsUrl: "https://h.example/live.m3u8",
+        videoSources: [{ url: "https://g.example/360.mp4", quality: "360p" }],
+      }),
+    );
+    expect(c).toEqual({
+      hlsUrl: "https://h.example/live.m3u8",
+      variants: [],
+      preferred: "hls",
+      dashOnly: false,
+    });
+  });
+
+  it("reports a DASH-only video as unplayable", () => {
+    const c = buildPlaybackCandidates(
+      base({ dashUrl: "https://h.example/manifest.mpd" }),
+    );
+    expect(c).toEqual({
+      hlsUrl: null,
+      variants: [],
+      preferred: null,
+      dashOnly: true,
+    });
   });
 });

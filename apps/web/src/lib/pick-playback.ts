@@ -502,18 +502,65 @@ export function buildWatchPlayback(
     avoidSplitAudioVideo?: boolean;
   },
 ): WatchPlayback {
-  if (detail.isLive) {
-    const hls = firstHlsUrlFromDetail(detail);
-    if (hls) {
-      return { kind: "hls", url: hls, onlyDashOrUnsupported: false };
-    }
-    if (detail.dashUrl) {
-      return { kind: "none", onlyDashOrUnsupported: true };
-    }
-    return { kind: "none", onlyDashOrUnsupported: false };
+  const candidates = buildPlaybackCandidates(detail, {
+    shorts: options?.shorts,
+  });
+  const avoidSplit = Boolean(options?.shorts && options.avoidSplitAudioVideo);
+  if (avoidSplit && candidates.hlsUrl) {
+    return {
+      kind: "hls",
+      url: candidates.hlsUrl,
+      onlyDashOrUnsupported: false,
+    };
   }
+  if (candidates.preferred === "hls" && candidates.hlsUrl) {
+    return {
+      kind: "hls",
+      url: candidates.hlsUrl,
+      onlyDashOrUnsupported: false,
+    };
+  }
+  if (candidates.preferred === "progressive") {
+    let variants = preferPlaybackDefault(candidates.variants);
+    if (avoidSplit) {
+      variants = [
+        ...variants.filter((v) => v.t === "muxed"),
+        ...variants.filter((v) => v.t === "split"),
+      ];
+    }
+    return { kind: "progressive", variants, onlyDashOrUnsupported: false };
+  }
+  return { kind: "none", onlyDashOrUnsupported: candidates.dashOnly };
+}
 
-  const isPipedLike = detail.sourceUsed === "piped";
+export type PlaybackCandidates = {
+  /** HLS manifest when upstream offers one (always the path for live). */
+  hlsUrl: string | null;
+  /** Progressive variants (muxed or split), best quality first. */
+  variants: PlayableVariant[];
+  /** Which of the two should start; the other stays as a fallback. */
+  preferred: "hls" | "progressive" | null;
+  /** Only a DASH manifest exists, which no player here can use. */
+  dashOnly: boolean;
+};
+
+/**
+ * Every playable source of a video, HLS and progressive together, with the
+ * one to start first. Keeping both lets a player fall back in place when the
+ * preferred path fails instead of reloading the page.
+ */
+export function buildPlaybackCandidates(
+  detail: VideoDetail,
+  options?: { shorts?: boolean },
+): PlaybackCandidates {
+  const hlsUrl = firstHlsUrlFromDetail(detail) ?? null;
+  const dashOnly = Boolean(detail.dashUrl);
+
+  if (detail.isLive) {
+    return hlsUrl
+      ? { hlsUrl, variants: [], preferred: "hls", dashOnly: false }
+      : { hlsUrl: null, variants: [], preferred: null, dashOnly };
+  }
 
   const buildMerged = (keep: (s: VideoStreamSource) => boolean) => {
     let muxed = collectMuxed(detail, keep);
@@ -524,47 +571,25 @@ export function buildWatchPlayback(
     return dedupeOneVariantPerQualityRung(ranked);
   };
 
-  if (options?.shorts) {
-    if (options.avoidSplitAudioVideo) {
-      const hls = firstHlsUrlFromDetail(detail);
-      if (hls) {
-        return { kind: "hls", url: hls, onlyDashOrUnsupported: false };
-      }
-    }
-    let merged = buildMerged(sourceLooksLikeVideoPane);
-    if (merged.length === 0) {
-      merged = buildMerged(() => true);
-    }
-    if (merged.length > 0) {
-      let variants = preferPlaybackDefault(
-        buildFullQualitySelectorList(merged),
-      );
-      if (options.avoidSplitAudioVideo) {
-        variants = [
-          ...variants.filter((v) => v.t === "muxed"),
-          ...variants.filter((v) => v.t === "split"),
-        ];
-      }
-      return {
-        kind: "progressive",
-        variants,
-        onlyDashOrUnsupported: false,
-      };
-    }
-    if (detail.hlsUrl) {
-      return { kind: "hls", url: detail.hlsUrl, onlyDashOrUnsupported: false };
-    }
-    for (const s of detail.videoSources) {
-      const u = s.url;
-      if (u && isHlsPath(u)) {
-        return { kind: "hls", url: u, onlyDashOrUnsupported: false };
-      }
-    }
-    if (detail.dashUrl) {
-      return { kind: "none", onlyDashOrUnsupported: true };
-    }
-    return { kind: "none", onlyDashOrUnsupported: false };
+  // Drop sources that are clearly audio-only / no video plane; if that
+  // removes everything, fall back to the unfiltered list (rare bad metadata).
+  let merged = buildMerged(sourceLooksLikeVideoPane);
+  if (merged.length === 0) {
+    merged = buildMerged(() => true);
   }
+  const variants =
+    merged.length > 0 ? buildFullQualitySelectorList(merged) : [];
+
+  const fallbackPreference = (): PlaybackCandidates => {
+    if (variants.length > 0) {
+      return { hlsUrl, variants, preferred: "progressive", dashOnly: false };
+    }
+    if (hlsUrl) return { hlsUrl, variants, preferred: "hls", dashOnly: false };
+    return { hlsUrl: null, variants, preferred: null, dashOnly };
+  };
+
+  // Shorts start on progressive: short clips load faster than a manifest.
+  if (options?.shorts) return fallbackPreference();
 
   // Prefer progressive (split) over HLS when Invidious exposes ≥2 audio
   // languages: HLS manifests routinely lose `LANGUAGE="..."` on EXT-X-MEDIA
@@ -572,69 +597,16 @@ export function buildWatchPlayback(
   // we actually have a video-only progressive pane to pair with the audio
   // tracks, otherwise the player has nothing useful to render.
   const preferSplitForLanguages =
-    !options?.shorts &&
     countDistinctAudioLanguages(detail) >= 2 &&
     hasUsableProgressiveVideoPane(detail);
 
-  // Drop sources that are clearly audio-only / no video plane; if that
-  // removes everything, fall back to the unfiltered list (rare bad metadata).
-  let merged = buildMerged(sourceLooksLikeVideoPane);
-  if (merged.length === 0) {
-    merged = buildMerged(() => true);
-  }
-
-  // Single-language Piped: prefer HLS (one muxed stream) over progressive. The
-  // progressive list's HD rungs are video-only "split" variants paired with a
-  // separate <audio> element, which drift out of sync over time. HLS avoids the
-  // split path entirely. We only fall back to progressive when there are ≥2
-  // audio languages (HLS drops the language picker) or no HLS URL exists.
-  if (isPipedLike && merged.length > 0) {
-    if (detail.hlsUrl && !preferSplitForLanguages) {
-      return { kind: "hls", url: detail.hlsUrl, onlyDashOrUnsupported: false };
-    }
-    const variants = preferPlaybackDefault(
-      buildFullQualitySelectorList(merged),
-    );
-    return {
-      kind: "progressive",
-      variants,
-      onlyDashOrUnsupported: false,
-    };
-  }
-
+  // Otherwise prefer the upstream HLS manifest: one muxed stream, where the
+  // progressive HD rungs are video-only "split" variants paired with a
+  // separate <audio> element, which drift out of sync over time.
   if (detail.hlsUrl && !preferSplitForLanguages) {
-    return { kind: "hls", url: detail.hlsUrl, onlyDashOrUnsupported: false };
+    return { hlsUrl, variants, preferred: "hls", dashOnly: false };
   }
-
-  if (merged.length > 0) {
-    const variants = preferPlaybackDefault(
-      buildFullQualitySelectorList(merged),
-    );
-    return {
-      kind: "progressive",
-      variants,
-      onlyDashOrUnsupported: false,
-    };
-  }
-
-  // No usable progressive variants but HLS available — fall back to HLS so
-  // playback still works even though the language picker may not render.
-  if (detail.hlsUrl) {
-    return { kind: "hls", url: detail.hlsUrl, onlyDashOrUnsupported: false };
-  }
-
-  for (const s of detail.videoSources) {
-    const u = s.url;
-    if (u && isHlsPath(u)) {
-      return { kind: "hls", url: u, onlyDashOrUnsupported: false };
-    }
-  }
-
-  if (detail.dashUrl) {
-    return { kind: "none", onlyDashOrUnsupported: true };
-  }
-
-  return { kind: "none", onlyDashOrUnsupported: false };
+  return fallbackPreference();
 }
 
 /** @deprecated for tests — same as "first src" of buildWatchPlayback */

@@ -39,6 +39,60 @@
       "react": "recommended"
     }
   },
+  "overrides": [
+    {
+      "includes": ["apps/web/src/player/core/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "react": "The player core is plain TypeScript: no React.",
+                  "hls.js": "The player core never touches media: use the engine."
+                },
+                "patterns": [
+                  {
+                    "group": [
+                      "@/player/engine/*",
+                      "@/player/react/*",
+                      "@/player/ui/*",
+                      "@/trpc/*"
+                    ],
+                    "message": "The player core cannot depend on the layers built on top of it."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/web/src/player/engine/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "react": "The engine is imperative: React lives in player/react."
+                },
+                "patterns": [
+                  {
+                    "group": ["@/player/react/*", "@/player/ui/*"],
+                    "message": "The engine cannot depend on the React layers."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
   "assist": {
     "actions": {
       "source": {

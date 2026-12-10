@@ -5,6 +5,7 @@ import { feedRouter } from "@/server/trpc/routers/feed";
 import { friendsRouter } from "@/server/trpc/routers/friends";
 import { historyRouter } from "@/server/trpc/routers/history";
 import { interactionsRouter } from "@/server/trpc/routers/interactions";
+import { playbackRouter } from "@/server/trpc/routers/playback";
 import { playlistsRouter } from "@/server/trpc/routers/playlists";
 import { searchRouter } from "@/server/trpc/routers/search";
 import { settingsRouter } from "@/server/trpc/routers/settings";
@@ -23,6 +24,7 @@ export const appRouter = router({
   friends: friendsRouter,
   history: historyRouter,
   interactions: interactionsRouter,
+  playback: playbackRouter,
   playlists: playlistsRouter,
   search: searchRouter,
   shorts: shortsRouter,

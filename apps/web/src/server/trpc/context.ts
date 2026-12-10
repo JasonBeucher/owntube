@@ -1,10 +1,16 @@
 import { auth } from "@/server/auth";
 import { type AppDb, getDb } from "@/server/db/client";
 import { userIdFromDeviceToken } from "@/server/device-token";
+import {
+  type RequestOrigin,
+  requestOriginFromHeaders,
+} from "@/server/request-origin";
 
 export type TRPCContext = {
   db: AppDb;
   userId: number | null;
+  /** Where the browser reached the app; absent for server-side callers and tests. */
+  requestOrigin?: RequestOrigin;
 };
 
 export async function createTRPCContext(opts?: {
@@ -23,5 +29,11 @@ export async function createTRPCContext(opts?: {
     if (bearer) userId = await userIdFromDeviceToken(bearer);
   }
 
-  return { db: getDb(), userId };
+  return {
+    db: getDb(),
+    userId,
+    requestOrigin: opts?.req
+      ? requestOriginFromHeaders(opts.req.headers)
+      : undefined,
+  };
 }
