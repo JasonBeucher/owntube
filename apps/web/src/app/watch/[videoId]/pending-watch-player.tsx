@@ -2,6 +2,7 @@
 
 import { useParams } from "next/navigation";
 import { Skeleton } from "@/components/ui/skeleton";
+import { VideoCardSkeleton } from "@/components/ui/video-card";
 import { usePlayerEngine, usePlayerState } from "@/player/react/player-context";
 import { WatchPlayer } from "@/player/ui/watch-player";
 
@@ -33,12 +34,20 @@ export function PendingWatchPlayer() {
           />
         </div>
       )}
-      <div className="gutter mx-auto flex max-w-[1440px] flex-col gap-4 pt-5 md:pt-9">
-        <Skeleton className="h-8 w-2/3 max-w-[640px]" />
-        <Skeleton className="h-4 w-48" />
-        <div className="flex items-center gap-3">
-          <Skeleton className="size-11 rounded-full" />
-          <Skeleton className="h-4 w-40" />
+      <div className="gutter mx-auto grid max-w-[1440px] gap-10 pt-5 md:pt-9 lg:grid-cols-[minmax(0,1fr)_minmax(320px,380px)]">
+        <div className="flex flex-col gap-4">
+          <Skeleton className="h-8 w-2/3 max-w-[640px]" />
+          <Skeleton className="h-4 w-48" />
+          <div className="flex flex-wrap items-center gap-3">
+            <Skeleton className="size-9 rounded-full md:size-11" />
+            <Skeleton className="h-4 w-40" />
+            <Skeleton className="h-9 w-64 rounded-full" />
+          </div>
+        </div>
+        <div className="flex flex-col gap-6 max-lg:hidden">
+          <Skeleton className="h-6 w-40" />
+          <VideoCardSkeleton />
+          <VideoCardSkeleton />
         </div>
       </div>
     </>

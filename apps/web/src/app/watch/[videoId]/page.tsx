@@ -9,6 +9,7 @@ import type { SourceKind } from "@/player/core/source-selection";
 import { WatchPlayer } from "@/player/ui/watch-player";
 import type { PlaybackPlanResult } from "@/server/playback/plan.types";
 import type { UpstreamPlaybackSource } from "@/server/services/proxy.types";
+import { normalizeTrendingRegionStored } from "@/server/settings/profile";
 import { getViewer } from "@/server/viewer";
 
 type WatchPageProps = {
@@ -133,7 +134,16 @@ export default async function WatchPage({
       ) : (
         <Unplayable videoId={videoId} result={result} />
       )}
-      {loaded?.detail ? <WatchDetails detail={loaded.detail} /> : null}
+      {loaded?.detail ? (
+        <WatchDetails
+          detail={loaded.detail}
+          signedIn={viewer !== null}
+          region={normalizeTrendingRegionStored(
+            viewer?.settings.trendingRegion,
+          )}
+          hideRestricted={viewer?.settings.hideRestrictedVideos ?? true}
+        />
+      ) : null}
     </>
   );
 }

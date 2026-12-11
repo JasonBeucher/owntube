@@ -241,10 +241,12 @@ export function useVideoCardActions(
   return {
     saved: current.save,
     liked: current.like,
+    disliked: current.dislike,
     pending,
     toggleWatchLater,
     toggleLike,
     lessLikeThis,
+    undoLessLikeThis,
     blockRecommendationChannel,
     addToPlaylist,
     createPlaylistWithVideo,
