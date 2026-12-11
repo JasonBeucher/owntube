@@ -77,8 +77,17 @@ export function PlayerProvider({
   }, [engine, signedIn]);
 
   return (
-    <EngineContext.Provider value={engine}>{children}</EngineContext.Provider>
+    <SignedInContext.Provider value={signedIn}>
+      <EngineContext.Provider value={engine}>{children}</EngineContext.Provider>
+    </SignedInContext.Provider>
   );
+}
+
+const SignedInContext = createContext(false);
+
+/** Whether the viewer has an account, so player extras can ask for their history. */
+export function useSignedIn(): boolean {
+  return useContext(SignedInContext);
 }
 
 /** The main engine, or null until it exists after hydration. */

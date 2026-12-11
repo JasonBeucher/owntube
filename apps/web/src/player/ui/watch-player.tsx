@@ -12,8 +12,10 @@ import {
 import { IconChevronDown, IconChevronLeft } from "@/components/ui/icons";
 import { hasInAppHistory } from "@/lib/in-app-navigation";
 import { cn } from "@/lib/utils";
+import { showsEndScreen } from "@/player/core/autoplay-next";
 import { initialPosition } from "@/player/core/resume";
 import type { SourceKind } from "@/player/core/source-selection";
+import { nextInQueue } from "@/player/core/watch-queue";
 import {
   PlayerSurface,
   usePlayerEngine,
@@ -23,7 +25,9 @@ import { useFullscreen } from "@/player/react/use-fullscreen";
 import { useIdle } from "@/player/react/use-idle";
 import { usePlayerHotkeys } from "@/player/react/use-player-hotkeys";
 import { useTheater } from "@/player/react/use-theater";
+import { useWatchQueue, watchQueue } from "@/player/react/watch-queue";
 import { ControlBar } from "@/player/ui/control-bar";
+import { EndScreen } from "@/player/ui/end-screen";
 import {
   CaptionOverlay,
   DebugOverlay,
@@ -90,6 +94,8 @@ export function WatchPlayer({
       }),
       override: firstLoad.current.override,
     });
+    // A queued video that starts playing has left the queue.
+    watchQueue.remove(plan.videoId);
   }, [engine, plan]);
 
   // A timestamp link on the same video seeks in place. The value the page
@@ -109,10 +115,26 @@ export function WatchPlayer({
     else router.push("/");
   }, [router]);
 
+  // Another video replaces this one: it leaves the engine first, so it
+  // doesn't carry on in the mini player while the next page loads.
+  const playVideo = useCallback(
+    (videoId: string) => {
+      engine?.unload();
+      router.push(`/watch/${videoId}`);
+    },
+    [engine, router],
+  );
+  const queue = useWatchQueue();
+  const queuedNext = nextInQueue(queue, plan.videoId);
+  const playQueuedNext = queuedNext
+    ? () => playVideo(queuedNext.videoId)
+    : undefined;
+
   usePlayerHotkeys(engine, {
     toggleFullscreen: fullscreen.toggle,
     toggleTheater,
     toggleMini: minimize,
+    next: playQueuedNext,
     onCommand: wake,
   });
 
@@ -129,6 +151,14 @@ export function WatchPlayer({
 
   const controlsVisible = !idle;
   const active = loadedVideoId === plan.videoId;
+  const ended =
+    active &&
+    status === "ended" &&
+    showsEndScreen({
+      isLive: plan.isLive,
+      purpose: plan.purpose,
+      inMini: false,
+    });
 
   return (
     <section
@@ -190,7 +220,7 @@ export function WatchPlayer({
 
       <div
         className={cn(
-          "absolute inset-x-3 top-3 flex items-center gap-4 transition-opacity duration-300 sm:inset-x-8 sm:top-6",
+          "absolute inset-x-3 top-3 z-30 flex items-center gap-4 transition-opacity duration-300 sm:inset-x-8 sm:top-6",
           controlsVisible ? "opacity-100" : "pointer-events-none opacity-0",
         )}
       >
@@ -213,7 +243,11 @@ export function WatchPlayer({
         <div
           className={cn(
             "min-w-0 flex-col gap-0.5",
-            fullscreen.active || theater ? "flex" : "hidden lg:flex",
+            ended
+              ? "hidden"
+              : fullscreen.active || theater
+                ? "flex"
+                : "hidden lg:flex",
           )}
         >
           <span className="truncate font-display text-[20px] font-bold">
@@ -230,7 +264,7 @@ export function WatchPlayer({
         </div>
       </div>
 
-      <StatusOverlay engine={engine} />
+      {ended ? null : <StatusOverlay engine={engine} />}
       <CaptionOverlay engine={engine} raised={controlsVisible} />
       <SponsorOverlay engine={engine} raised={controlsVisible} />
 
@@ -248,9 +282,13 @@ export function WatchPlayer({
           onToggleFullscreen={fullscreen.toggle}
           theater={{ active: theater, toggle: toggleTheater }}
           onMini={minimize}
+          onNext={playQueuedNext}
         />
       </div>
 
+      {ended && engine ? (
+        <EndScreen engine={engine} plan={plan} playVideo={playVideo} />
+      ) : null}
       {debug ? <DebugOverlay engine={engine} /> : null}
     </section>
   );

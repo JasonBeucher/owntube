@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Rail, RailItem } from "@/components/ui/rail";
 import { gradientForChannelId, initialsFromLabel } from "@/lib/channel-avatar";
 import { toBrowserChannelAvatarUrl } from "@/lib/channel-avatar-proxy";
 import {
@@ -11,6 +12,9 @@ import {
   parseRichText,
   type RichTextPart,
 } from "@/lib/watch-rich-text";
+import { formatClock } from "@/player/core/format";
+import { SeekLink } from "@/player/ui/seek-link";
+import { StoryboardFrame } from "@/player/ui/storyboard-frame";
 import type { VideoDetail } from "@/server/services/proxy.types";
 
 function RichText({
@@ -39,20 +43,59 @@ function RichText({
         }
         if (part.kind === "time") {
           return (
-            <Link
+            <SeekLink
               key={key}
-              href={`/watch/${videoId}?t=${part.seconds}`}
-              scroll={false}
-              replace
+              videoId={videoId}
+              seconds={part.seconds}
               className="font-semibold text-reason tabular-nums hover:underline"
             >
               {part.value}
-            </Link>
+            </SeekLink>
           );
         }
         return <span key={key}>{part.value}</span>;
       })}
     </>
+  );
+}
+
+/** Width of a chapter card's frame. */
+const CHAPTER_FRAME_WIDTH = 224;
+
+/** The video's chapters as a row of cards; each one seeks to its start. */
+function Chapters({ detail }: { detail: VideoDetail }) {
+  const chapters = detail.chapters ?? [];
+  if (chapters.length < 2) return null;
+  return (
+    <Rail title="Chapters" subtitle={`${chapters.length} chapters`}>
+      {chapters.map((chapter, index) => (
+        <RailItem key={chapter.startSeconds} className="w-[224px]">
+          <SeekLink
+            videoId={detail.videoId}
+            seconds={chapter.startSeconds}
+            className="group flex flex-col gap-2"
+          >
+            <span className="relative block aspect-video overflow-hidden rounded-card bg-raised">
+              {detail.storyboard ? (
+                <StoryboardFrame
+                  storyboard={detail.storyboard}
+                  time={chapter.startSeconds}
+                  width={CHAPTER_FRAME_WIDTH}
+                  className="transition-transform group-hover:scale-[1.03]"
+                />
+              ) : null}
+              <span className="absolute bottom-2 left-2 rounded-badge bg-black/80 px-1.5 py-0.5 text-xs font-semibold text-white tabular-nums">
+                {formatClock(chapter.startSeconds)}
+              </span>
+            </span>
+            <span className="clamp-2 text-sm font-semibold">
+              <span className="text-muted">{index + 1}. </span>
+              {chapter.title}
+            </span>
+          </SeekLink>
+        </RailItem>
+      ))}
+    </Rail>
   );
 }
 
@@ -125,6 +168,7 @@ export function WatchDetails({ detail }: { detail: VideoDetail }) {
           </p>
         </details>
       ) : null}
+      <Chapters detail={detail} />
     </div>
   );
 }

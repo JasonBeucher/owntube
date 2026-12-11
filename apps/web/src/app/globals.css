@@ -233,6 +233,20 @@
   }
 }
 
+/* The end screen's ring; its duration is the autoplay countdown, set inline. */
+@keyframes ot-countdown-ring {
+  from {
+    stroke-dashoffset: var(--ring-length);
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@utility animate-countdown-ring {
+  animation: ot-countdown-ring linear forwards;
+}
+
 @utility animate-fade-in {
   animation: ot-fade-in 180ms ease-out both;
 }

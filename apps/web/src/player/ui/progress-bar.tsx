@@ -13,6 +13,7 @@ import { formatClock, formatClockForSpeech } from "@/player/core/format";
 import { sponsorMarkers } from "@/player/core/sponsor";
 import type { PlayerEngine } from "@/player/engine/create-player-engine";
 import { usePlayerState } from "@/player/react/player-context";
+import { StoryboardFrame } from "@/player/ui/storyboard-frame";
 
 /** Space between chapter segments, as in the design. */
 const CHAPTER_GAP_PX = 4;
@@ -33,6 +34,9 @@ function chapterSegments(
     title: chapter.title,
   }));
 }
+
+/** Width of the storyboard frame shown over the seek bar. */
+const THUMB_WIDTH = 176;
 
 /** Chapter title at a time, for the control bar and the hover label. */
 export function chapterAt(
@@ -58,6 +62,7 @@ export function ProgressBar({ engine }: { engine: PlayerEngine | null }) {
   const bufferedEnd = usePlayerState(engine, (s) => s.bufferedEnd);
   const chapters = usePlayerState(engine, (s) => s.plan?.chapters);
   const segments = usePlayerState(engine, (s) => s.segments);
+  const storyboard = usePlayerState(engine, (s) => s.plan?.storyboard ?? null);
   const trackRef = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<number | null>(null);
   const [scrubTime, setScrubTime] = useState<number | null>(null);
@@ -206,12 +211,24 @@ export function ProgressBar({ engine }: { engine: PlayerEngine | null }) {
       {hoverLabel && hover !== null ? (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute bottom-6 -translate-x-1/2 whitespace-nowrap rounded-badge bg-black/80 px-2 py-1 text-xs font-semibold text-white tabular-nums"
+          className="pointer-events-none absolute bottom-6 flex -translate-x-1/2 flex-col items-center gap-1.5"
           style={{
-            left: `clamp(48px, ${(hover / total) * 100}%, calc(100% - 48px))`,
+            left: storyboard
+              ? `clamp(${THUMB_WIDTH / 2}px, ${(hover / total) * 100}%, calc(100% - ${THUMB_WIDTH / 2}px))`
+              : `clamp(48px, ${(hover / total) * 100}%, calc(100% - 48px))`,
           }}
         >
-          {hoverLabel}
+          {storyboard ? (
+            <StoryboardFrame
+              storyboard={storyboard}
+              time={hover}
+              width={THUMB_WIDTH}
+              className="rounded-card border-2 border-white/90 shadow-float"
+            />
+          ) : null}
+          <span className="whitespace-nowrap rounded-badge bg-black/80 px-2 py-1 text-xs font-semibold text-white tabular-nums">
+            {hoverLabel}
+          </span>
         </span>
       ) : null}
     </div>
