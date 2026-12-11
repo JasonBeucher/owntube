@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   type FormEvent,
   type KeyboardEvent,
@@ -38,9 +38,16 @@ export function SearchBox({
   className?: string;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  // On the results page the field holds the query being shown.
+  const presetQuery =
+    pathname === "/search"
+      ? (searchParams.get("q")?.trim() ?? initialQuery)
+      : initialQuery;
   const listboxId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
-  const [query, setQuery] = useState(initialQuery);
+  const [query, setQuery] = useState(presetQuery);
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const [history, setHistory] = useState<string[]>([]);
@@ -51,8 +58,8 @@ export function SearchBox({
   }, []);
 
   useEffect(() => {
-    setQuery(initialQuery);
-  }, [initialQuery]);
+    setQuery(presetQuery);
+  }, [presetQuery]);
 
   const upstream = trpc.search.suggestions.useQuery(
     { q: deferredQuery },
