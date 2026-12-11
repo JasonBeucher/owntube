@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { type CSSProperties, type ReactNode, useEffect } from "react";
+import { ChannelAvatar } from "@/components/channels/channel-avatar";
+import { SubscribeButton } from "@/components/channels/subscribe-button";
 import {
   IconExpand,
   IconMuted,
@@ -13,11 +15,7 @@ import {
   IconWarning,
 } from "@/components/ui/icons";
 import { toast } from "@/components/ui/toast";
-import { gradientForChannelId, initialsFromLabel } from "@/lib/channel-avatar";
-import {
-  toBrowserChannelAvatarUrl,
-  toBrowserUpstreamImageUrl,
-} from "@/lib/channel-avatar-proxy";
+import { toBrowserUpstreamImageUrl } from "@/lib/channel-avatar-proxy";
 import { cn } from "@/lib/utils";
 import { formatPublishedLabel, formatViews } from "@/lib/video-display";
 import { applyVideoThumbnailImgError } from "@/lib/video-thumbnail-url";
@@ -187,45 +185,6 @@ function ShortActions({
   );
 }
 
-function SubscribeButton({
-  channelId,
-  active,
-}: {
-  channelId: string;
-  active: boolean;
-}) {
-  const utils = trpc.useUtils();
-  const input = { channelId };
-  const status = trpc.subscriptions.status.useQuery(input, {
-    enabled: active,
-    staleTime: 60_000,
-  });
-  const onError = () => {
-    void utils.subscriptions.status.invalidate(input);
-    toast("Couldn't update your subscription. Try again.");
-  };
-  const add = trpc.subscriptions.add.useMutation({ onError });
-  const remove = trpc.subscriptions.remove.useMutation({ onError });
-  if (!status.data) return null;
-  const subscribed = status.data.subscribed;
-  return (
-    <button
-      type="button"
-      onClick={() => {
-        utils.subscriptions.status.setData(input, { subscribed: !subscribed });
-        if (subscribed) remove.mutate(input);
-        else add.mutate(input);
-      }}
-      className={cn(
-        "h-8 shrink-0 rounded-full px-3 text-[13px] font-semibold",
-        subscribed ? "bg-white/20 text-white" : "bg-white text-black",
-      )}
-    >
-      {subscribed ? "Subscribed" : "Subscribe"}
-    </button>
-  );
-}
-
 function ChannelLine({
   video,
   active,
@@ -237,25 +196,14 @@ function ChannelLine({
 }) {
   const name = video.channelName;
   if (!name) return null;
-  const avatar = toBrowserChannelAvatarUrl(video.channelAvatarUrl);
   const label = (
     <>
-      {avatar ? (
-        // biome-ignore lint/performance/noImgElement: channel avatar through the app's avatar proxy.
-        <img
-          src={avatar}
-          alt=""
-          className="size-9 shrink-0 rounded-full object-cover"
-        />
-      ) : (
-        <span
-          aria-hidden="true"
-          className="grid size-9 shrink-0 place-items-center rounded-full text-sm font-extrabold"
-          style={{ background: gradientForChannelId(video.channelId ?? name) }}
-        >
-          {initialsFromLabel(name)}
-        </span>
-      )}
+      <ChannelAvatar
+        channelId={video.channelId}
+        name={name}
+        avatarUrl={video.channelAvatarUrl}
+        className="size-9 text-sm"
+      />
       <span className="truncate font-bold">{name}</span>
     </>
   );
@@ -272,7 +220,11 @@ function ChannelLine({
         <span className="flex min-w-0 items-center gap-2.5">{label}</span>
       )}
       {signedIn && video.channelId ? (
-        <SubscribeButton channelId={video.channelId} active={active} />
+        <SubscribeButton
+          channelId={video.channelId}
+          enabled={active}
+          look="overlay"
+        />
       ) : null}
     </div>
   );

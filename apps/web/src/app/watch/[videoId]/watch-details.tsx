@@ -1,7 +1,6 @@
 import Link from "next/link";
+import { ChannelAvatar } from "@/components/channels/channel-avatar";
 import { Rail, RailItem } from "@/components/ui/rail";
-import { gradientForChannelId, initialsFromLabel } from "@/lib/channel-avatar";
-import { toBrowserChannelAvatarUrl } from "@/lib/channel-avatar-proxy";
 import {
   formatPublishedLabel,
   formatSubscribersLabel,
@@ -105,7 +104,6 @@ export function WatchDetails({ detail }: { detail: VideoDetail }) {
     formatViews(detail.viewCount),
     formatPublishedLabel(detail.publishedText, detail.publishedAt),
   ].filter(Boolean);
-  const avatar = toBrowserChannelAvatarUrl(detail.channelAvatarUrl);
   const subscribers = formatSubscribersLabel(detail.channelSubscriberCount);
   const description = detail.description?.trim()
     ? compactRichTextParts(parseRichText(detail.description))
@@ -126,22 +124,12 @@ export function WatchDetails({ detail }: { detail: VideoDetail }) {
           href={`/channel/${detail.channelId}`}
           className="flex w-fit items-center gap-3"
         >
-          {avatar ? (
-            // biome-ignore lint/performance/noImgElement: channel avatar through the app's avatar proxy.
-            <img
-              src={avatar}
-              alt=""
-              className="size-11 rounded-full bg-raised object-cover"
-            />
-          ) : (
-            <span
-              aria-hidden="true"
-              className="grid size-11 place-items-center rounded-full font-extrabold text-white"
-              style={{ background: gradientForChannelId(detail.channelId) }}
-            >
-              {initialsFromLabel(detail.channelName)}
-            </span>
-          )}
+          <ChannelAvatar
+            channelId={detail.channelId}
+            name={detail.channelName}
+            avatarUrl={detail.channelAvatarUrl}
+            className="size-11"
+          />
           <span className="flex flex-col">
             <span className="font-bold">{detail.channelName}</span>
             {subscribers ? (
