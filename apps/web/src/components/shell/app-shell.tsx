@@ -89,9 +89,9 @@ export function AppShell({
           transparentHeader
             ? "bg-gradient-to-b from-[rgb(var(--scrim)/0.7)] to-transparent text-white"
             : "border-b border-line bg-bg/92 backdrop-blur-md",
-          isShorts && "max-md:hidden",
-          // The watch page player runs edge to edge with its own back button.
-          isWatch && "hidden",
+          // The watch page player and the Shorts page run edge to edge with
+          // their own back button.
+          (isWatch || isShorts) && "hidden",
         )}
       >
         <div className="gutter flex h-14 items-center gap-6 md:h-[72px] lg:gap-9">

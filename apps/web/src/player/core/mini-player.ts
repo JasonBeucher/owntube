@@ -8,7 +8,8 @@ export function videoIdFromWatchPath(pathname: string): string | null {
 
 /**
  * The mini player shows the main player's video everywhere except on that
- * video's own watch page, where the full player has it.
+ * video's own watch page, where the full player has it, and on the Shorts
+ * page, whose own players take the sound and the whole screen.
  */
 export function showsMiniPlayer({
   loaded,
@@ -18,5 +19,6 @@ export function showsMiniPlayer({
   pathname: string;
 }): boolean {
   if (!loaded || loaded.purpose !== "watch") return false;
+  if (pathname === "/shorts") return false;
   return videoIdFromWatchPath(pathname) !== loaded.videoId;
 }

@@ -2,7 +2,10 @@ import { createTRPCClient, httpBatchLink } from "@trpc/client";
 import superjson from "superjson";
 import { isIosLikeBrowser } from "@/lib/ios-playback";
 import type { PlaybackEnvironment } from "@/player/core/source-selection";
-import type { EngineDeps } from "@/player/engine/create-player-engine";
+import type {
+  EngineDeps,
+  ProgressReport,
+} from "@/player/engine/create-player-engine";
 import type { AppRouter } from "@/server/trpc/root";
 
 /**
@@ -22,6 +25,13 @@ export function playerApi() {
     ],
   });
   return client;
+}
+
+/** Saves a signed-in viewer's progress; a lost report only costs one row. */
+export function reportToHistory(report: ProgressReport): void {
+  playerApi()
+    .history.upsertEvent.mutate(report)
+    .catch(() => {});
 }
 
 let environment: PlaybackEnvironment | null = null;

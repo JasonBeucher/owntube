@@ -19,7 +19,10 @@ import {
   type PlayerEngine,
   type SlotName,
 } from "@/player/engine/create-player-engine";
-import { browserEngineDeps, playerApi } from "@/player/react/browser-deps";
+import {
+  browserEngineDeps,
+  reportToHistory,
+} from "@/player/react/browser-deps";
 
 let mainEngine: PlayerEngine | null = null;
 
@@ -64,16 +67,8 @@ export function PlayerProvider({
 
   useEffect(() => {
     if (!engine) return;
-    // Only signed-in viewers have a history; reports are fire-and-forget.
-    engine.setReporter(
-      signedIn
-        ? (report) => {
-            playerApi()
-              .history.upsertEvent.mutate(report)
-              .catch(() => {});
-          }
-        : null,
-    );
+    // Only signed-in viewers have a history.
+    engine.setReporter(signedIn ? reportToHistory : null);
   }, [engine, signedIn]);
 
   return (

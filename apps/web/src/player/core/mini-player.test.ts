@@ -33,6 +33,10 @@ describe("showsMiniPlayer", () => {
     );
   });
 
+  it("hides on the Shorts page, which plays its own videos", () => {
+    expect(showsMiniPlayer({ loaded, pathname: "/shorts" })).toBe(false);
+  });
+
   it("hides when nothing is loaded or the engine plays something else", () => {
     expect(showsMiniPlayer({ loaded: null, pathname: "/" })).toBe(false);
     expect(
