@@ -13,6 +13,8 @@ import {
   preferHighResVideoThumbnailUrl,
   preferShortVideoThumbnailUrl,
 } from "@/lib/video-thumbnail-url";
+import { useHoverPreview } from "@/player/react/use-hover-preview";
+import { HoverPreview } from "@/player/ui/hover-preview";
 
 export type ThumbnailVariant = "default" | "short" | "hero";
 
@@ -169,12 +171,14 @@ export function VideoCard({
   className?: string;
 }) {
   const showProgress = progress != null && progress > 0;
+  const preview = useHoverPreview(video);
 
   if (orientation === "portrait") {
     return (
       <Link
         href={href}
         className={cn("block rounded-card outline-offset-4", className)}
+        {...preview.handlers}
       >
         <VideoThumbnail
           video={video}
@@ -182,6 +186,7 @@ export function VideoCard({
           loading={loading}
           className="card-lift"
         >
+          <HoverPreview engine={preview.engine} showing={preview.showing} />
           <span className="absolute inset-x-0 bottom-0 flex flex-col gap-0.5 bg-gradient-to-t from-[rgb(var(--scrim)/0.92)] to-transparent px-3 pt-10 pb-3 text-white">
             <span className="clamp-2 text-sm leading-tight font-bold">
               {video.title}
@@ -196,12 +201,16 @@ export function VideoCard({
   }
 
   return (
-    <article className={cn("group @container relative", className)}>
+    <article
+      className={cn("group @container relative", className)}
+      {...preview.handlers}
+    >
       <Link
         href={href}
         className="flex flex-col gap-2.5 rounded-card outline-offset-4"
       >
         <VideoThumbnail video={video} loading={loading} className="card-lift">
+          <HoverPreview engine={preview.engine} showing={preview.showing} />
           {showProgress ? (
             <ProgressBar progress={progress} />
           ) : (

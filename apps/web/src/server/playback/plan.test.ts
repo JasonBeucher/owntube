@@ -190,4 +190,21 @@ describe("buildPlaybackPlan", () => {
     expect(plan.captions).toEqual([]);
     expect(plan.resume).toBeNull();
   });
+
+  it("previews a live stream from its HLS manifest only", () => {
+    const preview = { ...context, purpose: "preview" as const };
+    const plan = okPlan(
+      buildPlaybackPlan(
+        detail({ isLive: true, hlsUrl: "https://h.example/live.m3u8" }),
+        preview,
+      ),
+    );
+    expect(plan.candidates.map((c) => c.kind)).toEqual(["hls"]);
+    expect(
+      buildPlaybackPlan(
+        detail({ isLive: true, videoSources: progressiveSources }),
+        preview,
+      ).status,
+    ).toBe("unsupported");
+  });
 });

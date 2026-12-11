@@ -94,6 +94,9 @@ function previewCandidates(
   if (preview.kind === "hls") {
     return [{ id: "hls", kind: "hls", src: preview.src }];
   }
+  // A live stream only plays from its HLS manifest; its other URLs are
+  // DASH segments, not files.
+  if (detail.isLive) return [];
   // Previews play muted, so the video pane of a split pair is enough.
   const src = preview.kind === "muxed" ? preview.src : preview.videoSrc;
   return [
