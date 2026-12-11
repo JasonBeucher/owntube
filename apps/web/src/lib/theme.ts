@@ -21,12 +21,33 @@ export function resolveTheme(
   return preference;
 }
 
+/**
+ * Theme a `theme-color` meta should carry. Under "system" the server renders
+ * one meta per color scheme, each keeping its own media query.
+ */
+export function themeColorTheme(
+  preference: ThemePreference,
+  media: string,
+  prefersLight: boolean,
+): ResolvedTheme {
+  if (preference === "system" && media) {
+    return media.includes("light") ? "light" : "dark";
+  }
+  return resolveTheme(preference, prefersLight);
+}
+
 /** Applies a preference picked in Settings without waiting for a reload. */
 export function applyThemePreference(preference: ThemePreference): void {
   const root = document.documentElement;
+  const prefersLight = window.matchMedia(
+    "(prefers-color-scheme: light)",
+  ).matches;
   root.dataset.themePreference = preference;
-  root.dataset.theme = resolveTheme(
-    preference,
-    window.matchMedia("(prefers-color-scheme: light)").matches,
-  );
+  root.dataset.theme = resolveTheme(preference, prefersLight);
+  for (const meta of document.querySelectorAll<HTMLMetaElement>(
+    'meta[name="theme-color"]',
+  )) {
+    meta.content =
+      THEME_BACKGROUND[themeColorTheme(preference, meta.media, prefersLight)];
+  }
 }

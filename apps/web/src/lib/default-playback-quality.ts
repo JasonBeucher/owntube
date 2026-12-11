@@ -19,12 +19,12 @@ export const DEFAULT_PLAYBACK_QUALITY_SELECT_OPTIONS: {
   value: DefaultPlaybackQuality;
   label: string;
 }[] = [
+  { value: "best", label: "Best available" },
   { value: "1080p", label: "1080p" },
-  { value: "720p", label: "720p — fast start (recommended)" },
+  { value: "720p", label: "720p" },
   { value: "480p", label: "480p" },
   { value: "360p", label: "360p" },
-  { value: "360p-muxed", label: "360p muxed — fastest start (Piped)" },
-  { value: "best", label: "Best available" },
+  { value: "360p-muxed", label: "360p, single stream (fastest start)" },
 ];
 
 const STORAGE_KEY = "owntube:defaultPlaybackQuality";
