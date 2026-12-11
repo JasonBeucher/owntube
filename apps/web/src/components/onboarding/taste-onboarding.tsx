@@ -17,7 +17,7 @@ import {
 import { RateStep } from "@/components/onboarding/rate-step";
 import { TopicsStep } from "@/components/onboarding/topics-step";
 import { Button } from "@/components/ui/button";
-import { Field, Input, Select } from "@/components/ui/field";
+import { Field } from "@/components/ui/field";
 import {
   IconCheck,
   IconChevronDown,
@@ -25,6 +25,8 @@ import {
   IconClock,
   IconSearch,
 } from "@/components/ui/icons";
+import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { mergeTopics } from "@/lib/taste-topics";
 import { TRENDING_REGION_OPTIONS } from "@/lib/trending-regions";
 import { cn } from "@/lib/utils";
@@ -143,6 +145,7 @@ function BasicsStep({
         {(control) => (
           <Select
             {...control}
+            look="field"
             value={basics.trendingRegion}
             onChange={(event) =>
               onChange({ ...basics, trendingRegion: event.target.value })

@@ -7,8 +7,9 @@ import {
 } from "@/components/onboarding/onboarding-step";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
-import { Field, Input } from "@/components/ui/field";
+import { Field } from "@/components/ui/field";
 import { IconCheck, IconPlus } from "@/components/ui/icons";
+import { Input } from "@/components/ui/input";
 import {
   hasTopic,
   MAX_TASTE_TOPICS,

@@ -1,51 +1,6 @@
-import {
-  forwardRef,
-  type InputHTMLAttributes,
-  type ReactNode,
-  type SelectHTMLAttributes,
-  useId,
-} from "react";
-import { IconChevronDown, IconWarning } from "@/components/ui/icons";
+import { type ReactNode, useId } from "react";
+import { IconWarning } from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
-
-/** A recessed well: reads on the page background and inside a surface panel. */
-const controlClass =
-  "h-11 w-full min-w-0 rounded-card border border-outline bg-bg px-3.5 text-md text-fg transition-colors placeholder:text-muted hover:border-muted disabled:opacity-50 aria-invalid:border-live";
-
-export const Input = forwardRef<
-  HTMLInputElement,
-  InputHTMLAttributes<HTMLInputElement>
->(function Input({ className, type = "text", ...props }, ref) {
-  return (
-    <input
-      ref={ref}
-      type={type}
-      className={cn(controlClass, className)}
-      {...props}
-    />
-  );
-});
-
-export const Select = forwardRef<
-  HTMLSelectElement,
-  SelectHTMLAttributes<HTMLSelectElement>
->(function Select({ className, children, ...props }, ref) {
-  return (
-    <div className="relative">
-      <select
-        ref={ref}
-        className={cn(controlClass, "appearance-none pr-10", className)}
-        {...props}
-      >
-        {children}
-      </select>
-      <IconChevronDown
-        size={18}
-        className="pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 text-muted"
-      />
-    </div>
-  );
-});
 
 /** What a field hands its control so the label, hint and error stay attached. */
 export type FieldControlProps = {

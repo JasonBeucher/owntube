@@ -9,8 +9,9 @@ import {
   useState,
 } from "react";
 import { Button, IconButton } from "@/components/ui/button";
-import { Field, FormAlert, Input } from "@/components/ui/field";
+import { Field, FormAlert } from "@/components/ui/field";
 import { IconEye, IconEyeOff } from "@/components/ui/icons";
+import { Input } from "@/components/ui/input";
 import { safeCallbackPath } from "@/lib/callback-url";
 import {
   type CredentialsFailure,
