@@ -52,11 +52,47 @@ export function chapterAt(
 }
 
 /**
+ * `bar` sits in the glass control bar; `line` is the phone layout's thin
+ * accent line along the bottom edge, with a taller invisible touch area.
+ */
+const LOOKS = {
+  bar: {
+    root: "relative h-[18px]",
+    track: "top-[7px] h-1 group-hover/seek:top-[6px] group-hover/seek:h-1.5",
+    segment: "rounded-full bg-white/25",
+    buffered: "bg-white/35",
+    played: "bg-white",
+    marker: "top-[7px] h-1 group-hover/seek:top-[6px] group-hover/seek:h-1.5",
+    thumb: "top-[1px] size-4 bg-white",
+    label: "bottom-6",
+    gap: CHAPTER_GAP_PX,
+  },
+  line: {
+    root: "pointer-events-auto absolute inset-x-0 bottom-0 h-6",
+    track: "bottom-0 h-[3px]",
+    segment: "bg-white/30",
+    buffered: "bg-white/45",
+    played: "bg-accent",
+    marker: "bottom-0 h-[3px]",
+    thumb: "-bottom-[5.5px] size-3.5 bg-accent",
+    label: "bottom-8",
+    gap: 2,
+  },
+} as const;
+
+/**
  * The seek bar: chapters as separate segments, buffered range, SponsorBlock
  * spans and a thumb. Dragging scrubs without seeking until release; the
  * keyboard moves by 5 s (arrows) or 10 % (Page keys).
  */
-export function ProgressBar({ engine }: { engine: PlayerEngine | null }) {
+export function ProgressBar({
+  engine,
+  variant = "bar",
+}: {
+  engine: PlayerEngine | null;
+  variant?: keyof typeof LOOKS;
+}) {
+  const look = LOOKS[variant];
   const currentTime = usePlayerState(engine, (s) => s.currentTime);
   const duration = usePlayerState(engine, (s) => s.duration);
   const bufferedEnd = usePlayerState(engine, (s) => s.bufferedEnd);
@@ -145,7 +181,10 @@ export function ProgressBar({ engine }: { engine: PlayerEngine | null }) {
       aria-valuemax={known ? Math.round(duration) : 0}
       aria-valuenow={Math.round(shown)}
       aria-valuetext={`${formatClockForSpeech(shown)} of ${formatClockForSpeech(total)}`}
-      className="group/seek relative h-[18px] cursor-pointer touch-none select-none"
+      className={cn(
+        "group/seek cursor-pointer touch-none select-none",
+        look.root,
+      )}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={endScrub}
@@ -155,8 +194,11 @@ export function ProgressBar({ engine }: { engine: PlayerEngine | null }) {
     >
       <div
         ref={trackRef}
-        className="absolute inset-x-0 top-[7px] flex h-1 transition-[height,top] group-hover/seek:top-[6px] group-hover/seek:h-1.5"
-        style={{ gap: parts.length > 1 ? CHAPTER_GAP_PX : 0 }}
+        className={cn(
+          "absolute inset-x-0 flex transition-[height,top]",
+          look.track,
+        )}
+        style={{ gap: parts.length > 1 ? look.gap : 0 }}
       >
         {parts.map((part) => {
           const length = part.end - part.start;
@@ -171,15 +213,15 @@ export function ProgressBar({ engine }: { engine: PlayerEngine | null }) {
           return (
             <span
               key={part.start}
-              className="relative h-full overflow-hidden rounded-full bg-white/25"
+              className={cn("relative h-full overflow-hidden", look.segment)}
               style={{ flex: `${length} 1 0` }}
             >
               <span
-                className="absolute inset-y-0 left-0 bg-white/35"
+                className={cn("absolute inset-y-0 left-0", look.buffered)}
                 style={{ width: `${buffered * 100}%` }}
               />
               <span
-                className="absolute inset-y-0 left-0 bg-white"
+                className={cn("absolute inset-y-0 left-0", look.played)}
                 style={{ width: `${played * 100}%` }}
               />
             </span>
@@ -190,7 +232,7 @@ export function ProgressBar({ engine }: { engine: PlayerEngine | null }) {
         <span
           key={marker.uuid}
           title="SponsorBlock segment"
-          className="pointer-events-none absolute top-[7px] h-1 bg-ok group-hover/seek:top-[6px] group-hover/seek:h-1.5"
+          className={cn("pointer-events-none absolute bg-ok", look.marker)}
           style={{
             left: `${marker.start * 100}%`,
             width: `${marker.width * 100}%`,
@@ -201,7 +243,8 @@ export function ProgressBar({ engine }: { engine: PlayerEngine | null }) {
         <span
           aria-hidden="true"
           className={cn(
-            "pointer-events-none absolute top-[1px] size-4 -translate-x-1/2 rounded-full bg-white shadow-float transition-transform",
+            "pointer-events-none absolute -translate-x-1/2 rounded-full shadow-float transition-transform",
+            look.thumb,
             scrubTime === null &&
               "scale-0 group-hover/seek:scale-100 group-focus-visible/seek:scale-100",
           )}
@@ -211,7 +254,10 @@ export function ProgressBar({ engine }: { engine: PlayerEngine | null }) {
       {hoverLabel && hover !== null ? (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute bottom-6 flex -translate-x-1/2 flex-col items-center gap-1.5"
+          className={cn(
+            "pointer-events-none absolute flex -translate-x-1/2 flex-col items-center gap-1.5",
+            look.label,
+          )}
           style={{
             left: storyboard
               ? `clamp(${THUMB_WIDTH / 2}px, ${(hover / total) * 100}%, calc(100% - ${THUMB_WIDTH / 2}px))`

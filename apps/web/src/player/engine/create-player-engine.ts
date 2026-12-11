@@ -71,6 +71,13 @@ export const STALL_TIMEOUT_MS = 12_000;
 const TICK_MS = 1_000;
 const CAPTIONS_KEY = "owntube:captions";
 
+/**
+ * The element's duration, or 0 before the metadata arrives. NaN would break
+ * equality checks downstream (`NaN !== NaN` re-renders store subscribers).
+ */
+const knownDuration = (duration: number) =>
+  Number.isNaN(duration) ? 0 : duration;
+
 export type ProgressReport = {
   videoId: string;
   channelId: string;
@@ -136,7 +143,7 @@ export type EngineState = {
   adapter: AdapterKind | null;
   media: MediaState;
   currentTime: number;
-  /** NaN while unknown, Infinity for live streams. */
+  /** 0 while unknown, Infinity for live streams. */
   duration: number;
   bufferedEnd: number;
   liveEdge: number | null;
@@ -218,7 +225,7 @@ function initialState(volume: number, muted: boolean): EngineState {
     adapter: null,
     media: INITIAL_MEDIA_STATE,
     currentTime: 0,
-    duration: Number.NaN,
+    duration: 0,
     bufferedEnd: 0,
     liveEdge: null,
     volume,
@@ -626,7 +633,7 @@ export function createPlayerEngine(deps: EngineDeps): PlayerEngine {
     }
     video.playbackRate = get().rate;
     set({
-      duration: video.duration,
+      duration: knownDuration(video.duration),
       videoSize:
         video.videoWidth > 0
           ? { width: video.videoWidth, height: video.videoHeight }
@@ -686,7 +693,7 @@ export function createPlayerEngine(deps: EngineDeps): PlayerEngine {
     ["ended", onEnded],
     ["timeupdate", onTimeUpdate],
     ["loadedmetadata", onMetadata],
-    ["durationchange", () => set({ duration: video.duration })],
+    ["durationchange", () => set({ duration: knownDuration(video.duration) })],
     ["progress", onProgress],
     ["ratechange", onRateChange],
     ["enterpictureinpicture", () => set({ pictureInPicture: true })],
@@ -800,7 +807,7 @@ export function createPlayerEngine(deps: EngineDeps): PlayerEngine {
       lastReportPlayedMs = null;
       set({
         plan,
-        duration: plan.isLive ? Number.POSITIVE_INFINITY : Number.NaN,
+        duration: plan.isLive ? Number.POSITIVE_INFINITY : 0,
       });
       setMediaSessionMetadata(plan);
       const first = selectInitialCandidate({

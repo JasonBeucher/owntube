@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, useRef } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import {
   IconBack10,
   IconCaptions,
@@ -13,40 +13,42 @@ import {
   IconPip,
   IconPlay,
   IconReplay,
+  IconSettings,
   IconTheater,
   IconVolume,
   IconVolumeLow,
 } from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
 import { formatClock } from "@/player/core/format";
+import { isBusy } from "@/player/core/media-state";
 import type { PlayerEngine } from "@/player/engine/create-player-engine";
 import { usePlayerState } from "@/player/react/player-context";
 import { chapterAt, ProgressBar } from "@/player/ui/progress-bar";
-import { SettingsPanel, useSettingsSummary } from "@/player/ui/settings-panel";
+import { useSettingsSummary } from "@/player/ui/settings-panel";
 
 /** Seconds behind the live edge before "Go to live" lights up. */
 const LIVE_EDGE_SECONDS = 15;
 
 function BarButton({
   label,
-  onClick,
   pressed,
   children,
   className,
+  ...rest
 }: {
   label: string;
   onClick: () => void;
   pressed?: boolean;
   children: ReactNode;
   className?: string;
-}) {
+} & Omit<ComponentProps<"button">, "type" | "title" | "children">) {
   return (
     <button
+      {...rest}
       type="button"
       aria-label={label}
       title={label}
       aria-pressed={pressed}
-      onClick={onClick}
       className={cn(
         "grid size-11 shrink-0 place-items-center rounded-full text-white transition-colors hover:bg-white/10 [&_svg]:size-[22px]",
         className,
@@ -121,7 +123,7 @@ function LiveButton({ engine }: { engine: PlayerEngine | null }) {
 export type ControlBarProps = {
   engine: PlayerEngine | null;
   settingsOpen: boolean;
-  onSettingsOpenChange: (open: boolean) => void;
+  onToggleSettings: () => void;
   fullscreen: boolean;
   onToggleFullscreen: () => void;
   theater?: { active: boolean; toggle: () => void };
@@ -129,11 +131,14 @@ export type ControlBarProps = {
   onMini?: (() => void) | null;
 };
 
-/** The floating glass bar: seek bar on top, buttons below, as in the design. */
+/**
+ * The floating glass bar: seek bar on top, buttons below, as in the design.
+ * The settings panel it opens is placed by the player, next to the bar.
+ */
 export function ControlBar({
   engine,
   settingsOpen,
-  onSettingsOpenChange,
+  onToggleSettings,
   fullscreen,
   onToggleFullscreen,
   theater,
@@ -152,7 +157,6 @@ export function ControlBar({
   );
   const captionsOn = usePlayerState(engine, (s) => s.captionsId !== null);
   const summary = useSettingsSummary(engine);
-  const settingsButton = useRef<HTMLButtonElement>(null);
 
   const ended = status === "ended";
   const playing = intent === "play" && !ended;
@@ -160,7 +164,7 @@ export function ControlBar({
   const known = Number.isFinite(duration) && duration > 0;
 
   return (
-    <div className="glass relative flex flex-col gap-1 rounded-bar border border-white/12 px-3 pt-3 pb-1.5 text-white sm:px-5 sm:pt-4 sm:pb-2.5">
+    <div className="glass flex flex-col gap-1 rounded-bar border border-white/12 px-3 pt-3 pb-1.5 text-white sm:px-5 sm:pt-4 sm:pb-2.5">
       {isLive ? null : <ProgressBar engine={engine} />}
       <div className="flex items-center gap-0.5">
         <BarButton
@@ -217,12 +221,12 @@ export function ControlBar({
           </BarButton>
         ) : null}
         <button
-          ref={settingsButton}
           type="button"
+          data-settings-toggle
           aria-label="Quality and speed"
           aria-haspopup="menu"
           aria-expanded={settingsOpen}
-          onClick={() => onSettingsOpenChange(!settingsOpen)}
+          onClick={onToggleSettings}
           className="h-11 shrink-0 rounded-full px-2.5 text-sm font-semibold whitespace-nowrap tabular-nums hover:bg-white/10"
         >
           {summary || "Settings"}
@@ -258,13 +262,134 @@ export function ControlBar({
           {fullscreen ? <IconExitFullscreen /> : <IconFullscreen />}
         </BarButton>
       </div>
-      {settingsOpen ? (
-        <SettingsPanel
-          engine={engine}
-          toggleRef={settingsButton}
-          onClose={() => onSettingsOpenChange(false)}
-        />
-      ) : null}
+    </div>
+  );
+}
+
+export type CompactControlsProps = {
+  engine: PlayerEngine | null;
+  settingsOpen: boolean;
+  onToggleSettings: () => void;
+  fullscreen: boolean;
+  onToggleFullscreen: () => void;
+  className?: string;
+};
+
+/**
+ * The phone layout, after the mobile design: play in the middle, time and
+ * full screen along the bottom, captions and settings at the top right, and
+ * the seek bar as a thin line on the bottom edge. Taps between the buttons
+ * reach the player, which shows or hides the controls.
+ */
+export function CompactControls({
+  engine,
+  settingsOpen,
+  onToggleSettings,
+  fullscreen,
+  onToggleFullscreen,
+  className,
+}: CompactControlsProps) {
+  const media = usePlayerState(engine, (s) => s.media);
+  const failed = usePlayerState(engine, (s) => s.failure !== null);
+  const currentTime = usePlayerState(engine, (s) => s.currentTime);
+  const duration = usePlayerState(engine, (s) => s.duration);
+  const isLive = usePlayerState(engine, (s) => s.plan?.isLive ?? false);
+  const hasCaptions = usePlayerState(
+    engine,
+    (s) => (s.plan?.captions.length ?? 0) > 0,
+  );
+  const captionsOn = usePlayerState(engine, (s) => s.captionsId !== null);
+
+  const ended = media.status === "ended";
+  const playing = media.intent === "play" && !ended;
+  const known = Number.isFinite(duration) && duration > 0;
+
+  return (
+    <div
+      className={cn(
+        "pointer-events-none absolute inset-0 text-white [&_button]:pointer-events-auto",
+        className,
+      )}
+    >
+      <div className="absolute top-1.5 right-1.5 flex">
+        {hasCaptions ? (
+          <BarButton
+            label={captionsOn ? "Turn captions off" : "Turn captions on"}
+            pressed={captionsOn}
+            onClick={() => engine?.toggleCaptions()}
+          >
+            <IconCaptions
+              className={captionsOn ? "fill-white/25" : undefined}
+            />
+          </BarButton>
+        ) : null}
+        <BarButton
+          label="Settings"
+          data-settings-toggle
+          aria-haspopup="dialog"
+          aria-expanded={settingsOpen}
+          onClick={onToggleSettings}
+        >
+          <IconSettings />
+        </BarButton>
+      </div>
+
+      {/* The error message and its retry button take the middle instead. */}
+      <div
+        className={cn(
+          "absolute inset-x-0 top-1/2 flex -translate-y-1/2 items-center justify-center gap-8",
+          failed && "hidden",
+        )}
+      >
+        {isLive ? null : (
+          <BarButton
+            label="Back 10 seconds"
+            onClick={() => engine?.seekBy(-10)}
+          >
+            <IconBack10 />
+          </BarButton>
+        )}
+        {/* While loading, the spinner shows through in its place. */}
+        {isBusy(media) ? (
+          <span className="size-14" />
+        ) : (
+          <button
+            type="button"
+            aria-label={ended ? "Replay" : playing ? "Pause" : "Play"}
+            onClick={() => engine?.togglePlay()}
+            className="grid size-14 place-items-center rounded-full bg-[rgb(22_26_36/0.6)] [&_svg]:size-7"
+          >
+            {ended ? <IconReplay /> : playing ? <IconPause /> : <IconPlay />}
+          </button>
+        )}
+        {isLive ? null : (
+          <BarButton
+            label="Forward 10 seconds"
+            onClick={() => engine?.seekBy(10)}
+          >
+            <IconForward10 />
+          </BarButton>
+        )}
+      </div>
+
+      {isLive ? null : <ProgressBar engine={engine} variant="line" />}
+      <div className="absolute inset-x-0 bottom-1.5 flex items-center pr-1 pl-3">
+        {isLive ? (
+          <LiveButton engine={engine} />
+        ) : (
+          <span className="text-xs font-semibold tabular-nums">
+            {formatClock(currentTime)}
+            {known ? ` / ${formatClock(duration)}` : null}
+          </span>
+        )}
+        <BarButton
+          label={fullscreen ? "Exit full screen" : "Full screen"}
+          onClick={onToggleFullscreen}
+          className="ml-auto"
+        >
+          {fullscreen ? <IconExitFullscreen /> : <IconFullscreen />}
+        </BarButton>
+      </div>
     </div>
   );
 }

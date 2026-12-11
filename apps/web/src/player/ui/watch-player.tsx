@@ -26,7 +26,7 @@ import { useIdle } from "@/player/react/use-idle";
 import { usePlayerHotkeys } from "@/player/react/use-player-hotkeys";
 import { useTheater } from "@/player/react/use-theater";
 import { useWatchQueue, watchQueue } from "@/player/react/watch-queue";
-import { ControlBar } from "@/player/ui/control-bar";
+import { CompactControls, ControlBar } from "@/player/ui/control-bar";
 import { EndScreen } from "@/player/ui/end-screen";
 import {
   CaptionOverlay,
@@ -34,6 +34,7 @@ import {
   SponsorOverlay,
   StatusOverlay,
 } from "@/player/ui/overlays";
+import { SettingsPanel } from "@/player/ui/settings-panel";
 import type { PlaybackPlan } from "@/server/playback/plan.types";
 
 export type WatchPlayerProps = {
@@ -49,7 +50,9 @@ export type WatchPlayerProps = {
 
 /**
  * The watch page player: full-bleed, controls in a floating glass bar that
- * fades after three seconds of stillness, title over the top edge.
+ * fades after three seconds of stillness, title over the top edge. A player
+ * narrower than 576 px, a phone held upright, gets the compact layout.
+ * Always dark, whatever the theme.
  */
 export function WatchPlayer({
   plan,
@@ -61,7 +64,12 @@ export function WatchPlayer({
   const engine = usePlayerEngine();
   const router = useRouter();
   const frameRef = useRef<HTMLElement>(null);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  // The glass bar opens the settings as a panel above it, the phone layout
+  // as a bottom sheet.
+  const [settings, setSettings] = useState<"popover" | "sheet" | null>(null);
+  const toggleSettings = (presentation: "popover" | "sheet") =>
+    setSettings((open) => (open === null ? presentation : null));
+  const closeSettings = useCallback(() => setSettings(null), []);
   const [focusInside, setFocusInside] = useState(false);
   const [theater, toggleTheater] = useTheater(theaterDefault);
   const fullscreen = useFullscreen(frameRef);
@@ -70,7 +78,7 @@ export function WatchPlayer({
   const loadedVideoId = usePlayerState(engine, (s) => s.plan?.videoId);
   const playing = intent === "play" && status !== "ended";
   const { idle, wake, sleep } = useIdle(
-    !playing || settingsOpen || focusInside,
+    !playing || settings !== null || focusInside,
   );
 
   // `?t=` and `?source=` only shape the first load of a video; a new `?t=`
@@ -164,6 +172,7 @@ export function WatchPlayer({
     <section
       ref={frameRef}
       aria-label="Video player"
+      data-theme="dark"
       onPointerMove={(event) => {
         if (event.pointerType === "mouse") wake();
       }}
@@ -178,7 +187,7 @@ export function WatchPlayer({
         }
       }}
       className={cn(
-        "relative w-full overflow-hidden bg-black text-white select-none",
+        "@container relative w-full overflow-hidden bg-black text-white select-none",
         fullscreen.pseudo
           ? "fixed inset-0 z-[100] h-dvh"
           : fullscreen.active
@@ -220,8 +229,12 @@ export function WatchPlayer({
 
       <div
         className={cn(
-          "absolute inset-x-3 top-3 z-30 flex items-center gap-4 transition-opacity duration-300 sm:inset-x-8 sm:top-6",
-          controlsVisible ? "opacity-100" : "pointer-events-none opacity-0",
+          // Only the buttons and links catch taps: the rest of the row lets
+          // them through to the picture.
+          "pointer-events-none absolute inset-x-3 top-3 z-30 flex items-center gap-4 transition-opacity duration-300 sm:inset-x-8 sm:top-6",
+          controlsVisible
+            ? "opacity-100 [&_a]:pointer-events-auto [&_button]:pointer-events-auto"
+            : "opacity-0",
         )}
       >
         <button
@@ -266,25 +279,57 @@ export function WatchPlayer({
 
       {ended ? null : <StatusOverlay engine={engine} />}
       <CaptionOverlay engine={engine} raised={controlsVisible} />
-      <SponsorOverlay engine={engine} raised={controlsVisible} />
+      {ended ? null : (
+        <SponsorOverlay engine={engine} raised={controlsVisible} />
+      )}
 
       <div
         className={cn(
-          "absolute inset-x-2 bottom-2 transition-opacity duration-300 sm:inset-x-8 sm:bottom-7",
+          "absolute inset-x-2 bottom-2 transition-opacity duration-300 @max-xl:hidden sm:inset-x-8 sm:bottom-7",
           controlsVisible ? "opacity-100" : "pointer-events-none opacity-0",
         )}
       >
         <ControlBar
           engine={engine}
-          settingsOpen={settingsOpen}
-          onSettingsOpenChange={setSettingsOpen}
+          settingsOpen={settings === "popover"}
+          onToggleSettings={() => toggleSettings("popover")}
           fullscreen={fullscreen.active}
           onToggleFullscreen={fullscreen.toggle}
           theater={{ active: theater, toggle: toggleTheater }}
           onMini={minimize}
           onNext={playQueuedNext}
         />
+        {settings === "popover" ? (
+          <SettingsPanel
+            engine={engine}
+            presentation="popover"
+            onClose={closeSettings}
+          />
+        ) : null}
       </div>
+      {/* The end screen has its own buttons; the back button stays above it. */}
+      {ended ? null : (
+        <CompactControls
+          engine={engine}
+          settingsOpen={settings === "sheet"}
+          onToggleSettings={() => toggleSettings("sheet")}
+          fullscreen={fullscreen.active}
+          onToggleFullscreen={fullscreen.toggle}
+          className={cn(
+            "z-30 transition-opacity duration-300 @xl:hidden",
+            controlsVisible
+              ? "opacity-100"
+              : "opacity-0 [&_*]:pointer-events-none!",
+          )}
+        />
+      )}
+      {settings === "sheet" ? (
+        <SettingsPanel
+          engine={engine}
+          presentation="sheet"
+          onClose={closeSettings}
+        />
+      ) : null}
 
       {ended && engine ? (
         <EndScreen engine={engine} plan={plan} playVideo={playVideo} />

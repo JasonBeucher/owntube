@@ -47,8 +47,9 @@ export function StatusOverlay({ engine }: { engine: PlayerEngine | null }) {
   }
   const ended = media.status === "ended";
   if (ended || (media.status === "paused" && !started)) {
+    // A narrow watch player has its own play button in the middle.
     return (
-      <div className="pointer-events-none absolute inset-0 grid place-items-center">
+      <div className="pointer-events-none absolute inset-0 grid place-items-center @max-xl:hidden">
         <button
           type="button"
           aria-label={ended ? "Replay" : "Play"}

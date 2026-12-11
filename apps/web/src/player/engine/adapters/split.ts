@@ -170,7 +170,15 @@ export function attachSplit(
         () => {
           if (!painted) audio.pause();
         },
-        () => {},
+        (error: unknown) => {
+          // Sound refused without a gesture. The muted picture would still
+          // start and play in silence; stop it too and let the refusal reach
+          // the engine, which waits for a click that unlocks both.
+          if ((error as { name?: string } | null)?.name === "NotAllowedError") {
+            video.pause();
+            throw error;
+          }
+        },
       );
       return Promise.all([video.play(), unlock]).then(() => {});
     },

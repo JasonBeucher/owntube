@@ -3,7 +3,6 @@
 import {
   type KeyboardEvent,
   type ReactNode,
-  type RefObject,
   useEffect,
   useMemo,
   useRef,
@@ -14,6 +13,7 @@ import {
   IconChevronLeft,
   IconChevronRight,
 } from "@/components/ui/icons";
+import { Sheet } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { PLAYBACK_RATES } from "@/player/core/hotkeys";
 import { qualityOptions } from "@/player/core/quality";
@@ -132,18 +132,19 @@ function SubPage({
 }
 
 /**
- * Quality, speed, audio language and captions in one panel above the
- * control bar. Lives inside the player so it also works in fullscreen.
+ * Quality, speed, audio language and captions: a panel above the control
+ * bar, or a bottom sheet on phones. Lives inside the player so it also works
+ * in fullscreen. The buttons that open it carry `data-settings-toggle`, so
+ * pressing one again toggles it instead of counting as a click outside.
  */
 export function SettingsPanel({
   engine,
   onClose,
-  toggleRef,
+  presentation,
 }: {
   engine: PlayerEngine | null;
   onClose: () => void;
-  /** The button that opens the panel; pressing it again is its own toggle. */
-  toggleRef: RefObject<HTMLElement | null>;
+  presentation: "popover" | "sheet";
 }) {
   const [page, setPage] = useState<Page>("main");
   const ref = useRef<HTMLDivElement>(null);
@@ -179,19 +180,23 @@ export function SettingsPanel({
     ref.current?.querySelector<HTMLElement>("[role^='menuitem']")?.focus();
   }, [page]);
 
+  // The sheet closes on its own backdrop.
   useEffect(() => {
+    if (presentation === "sheet") return;
     const onPointerDown = (event: globalThis.PointerEvent) => {
-      const target = event.target as Node;
+      const target = event.target as Element;
       if (ref.current?.contains(target)) return;
-      if (toggleRef.current?.contains(target)) return;
+      if (target.closest?.("[data-settings-toggle]")) return;
       onClose();
     };
     document.addEventListener("pointerdown", onPointerDown);
     return () => document.removeEventListener("pointerdown", onPointerDown);
-  }, [onClose, toggleRef]);
+  }, [onClose, presentation]);
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === "Escape") {
+      // Also keeps the sheet open when Escape only leaves a sub-page.
+      event.preventDefault();
       event.stopPropagation();
       if (page === "main") onClose();
       else setPage("main");
@@ -214,14 +219,18 @@ export function SettingsPanel({
   const canPip =
     typeof document !== "undefined" && document.pictureInPictureEnabled;
 
-  return (
+  const menu = (
     <div
       ref={ref}
       role="menu"
       aria-label="Player settings"
       tabIndex={-1}
       onKeyDown={onKeyDown}
-      className="glass absolute right-3 bottom-[calc(100%+8px)] z-20 max-h-[min(420px,70dvh)] w-72 overflow-y-auto rounded-panel border border-white/12 p-2 text-white shadow-float animate-rise"
+      className={
+        presentation === "popover"
+          ? "absolute right-3 bottom-[calc(100%+8px)] z-20 max-h-[min(420px,70dvh)] w-72 overflow-y-auto rounded-panel border border-white/12 bg-[rgb(22_26_36/0.94)] p-2 text-white shadow-float animate-rise"
+          : "-mx-3 text-white"
+      }
     >
       {page === "main" ? (
         <>
@@ -341,5 +350,11 @@ export function SettingsPanel({
         </SubPage>
       ) : null}
     </div>
+  );
+  if (presentation === "popover") return menu;
+  return (
+    <Sheet open onClose={onClose} title="Settings">
+      {menu}
+    </Sheet>
   );
 }

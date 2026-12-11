@@ -238,27 +238,28 @@ describe("createPlayerEngine", () => {
     expect(first.video.paused).toBe(true);
   });
 
+  const splitPlan = () =>
+    plan({
+      candidates: [
+        {
+          id: "split-0",
+          kind: "split",
+          label: "1080p",
+          height: 1080,
+          video: "/v1080",
+          audio: [
+            { id: "audio-0", label: "English", src: "/en" },
+            { id: "audio-1", label: "French", src: "/fr" },
+          ],
+          defaultAudioId: "audio-1",
+        },
+      ],
+      preferredCandidateId: "split-0",
+    });
+
   it("plays a split pair with the audio following the video", async () => {
     const { engine, video, audio } = setup();
-    engine.load(
-      plan({
-        candidates: [
-          {
-            id: "split-0",
-            kind: "split",
-            label: "1080p",
-            height: 1080,
-            video: "/v1080",
-            audio: [
-              { id: "audio-0", label: "English", src: "/en" },
-              { id: "audio-1", label: "French", src: "/fr" },
-            ],
-            defaultAudioId: "audio-1",
-          },
-        ],
-        preferredCandidateId: "split-0",
-      }),
-    );
+    engine.load(splitPlan());
     expect(video.src).toBe("/v1080");
     expect(video.muted).toBe(true);
     expect(audio.src).toBe("/fr");
@@ -274,5 +275,21 @@ describe("createPlayerEngine", () => {
     engine.selectAudio("audio-0");
     expect(audio.src).toBe("/en");
     expect(engine.store.getState().audioId).toBe("audio-0");
+  });
+
+  it("stops a split pair whose sound is refused instead of playing it silent", async () => {
+    const { engine, video, audio } = setup();
+    audio.playResult = "reject";
+    engine.load(splitPlan());
+    await flush();
+    expect(video.paused).toBe(true);
+    expect(engine.store.getState().media.intent).toBe("pause");
+
+    // The viewer's click unlocks the sound and starts both.
+    audio.playResult = "resolve";
+    engine.play();
+    await flush();
+    expect(video.paused).toBe(false);
+    expect(engine.store.getState().media.intent).toBe("play");
   });
 });
