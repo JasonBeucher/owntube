@@ -20,22 +20,26 @@ The recommender is the user's own: a content-based model (TF-IDF + MMR diversity
 
 ## Operating Context
 
-- Home feed: personalized pool, falling back to trending on cold start or when signed out.
-- Shorts, trending by region, subscriptions (merged uploads), channels, search, watch page with player, comments, chapters.
-- Library: history, local playlists, watch later/likes, dashboard stats, YouTube Takeout import.
-- Friends: share videos with other accounts on the same instance.
+- Home: horizontal rows in the manner of streaming services. A hero (first recommendation), then Continue watching, New from your channels, For you (each card states its reason), Shorts, Trending, Your channels, and a "More for you" grid. Signed out or on cold start it falls back to trending.
+- Watch page: full-bleed player, actions (like, less like this, watch later, playlist, share, don't recommend the channel), chapters, related videos, comments. A mini player keeps playing across pages.
+- Shorts: vertical feed with the next short preloaded.
+- Subscriptions (uploads grouped by day, watched ones dimmed), channels (Videos, Shorts, About), search (videos, channels, matches from the user's history).
+- My owntube: watch later, local playlists, history by day with search and removal, YouTube Takeout import.
+- Settings: sources with health checks, playback, appearance (dark, light, system), region, data export/import, account.
 - A separate Android TV client exists (apps/tv); this record covers the web app.
 
 ## Capabilities and Constraints
 
 - Next.js 15 App Router, Tailwind 4, tRPC, Drizzle/SQLite; solo maintainer, stack stays small.
+- The player is in-house (`src/player/`): hls.js plus the native `<video>` element, no player framework.
 - All UI text in English; brand name written lowercase `owntube`.
 - No external tracking, fonts loaded via next/font (self-hosted at build).
 - Upstream data can be slow or partial (missing thumbnails, avatars, view counts); every surface must degrade gracefully.
+- Nothing is shown without server support: a mockup element whose data the server cannot provide yet stays out of the UI until it can.
 
 ## Brand Commitments
 
-The previous visual identity (charte graphique, logo, brand color) is explicitly discarded: a full redesign is authorized. Only the lowercase name `owntube` is kept.
+The 2026 rebuild set the identity, a streaming-service direction: dark by default with a light variant, a single blue accent, content carrying the screen. The mark is a square of six blue bands with a stepped pixel play; the wordmark `owntube` is lowercase in Pixelify Sans, the only place that font appears. The earlier identities (terminal + pink/red, then the "pixel sky" themes) are retired.
 
 ## Evidence on Hand
 

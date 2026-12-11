@@ -6,13 +6,14 @@ It's a solo side-project. Code is meant to stay maintainable by one person, so t
 
 ## Features
 
-- Search, watch, history, like / dislike / save
+- Streaming-style home: hero, Continue watching, new uploads from your channels, recommendations with their reason, Shorts and trending rows
 - Personal recommendation feed (TF-IDF + MMR diversification, no collaborative filtering)
-- Trending page, channel pages, subscriptions with merged feed
+- Watch page with its own player: HLS, progressive and split audio/video sources, live streams, chapters, storyboard previews, captions, SponsorBlock, end screen with autoplay
+- A mini player that keeps playing across pages, muted hover previews on cards, a vertical Shorts feed
+- Channel pages, subscriptions grouped by day, search with channels and your own history
+- My owntube: watch later, local playlists, watch history with search, YouTube Takeout import
 - Auth.js (credentials + bcrypt), multi-user accounts
-- Theme switcher, per-user Piped/Invidious overrides, JSON export/import
-- PiP and keyboard shortcuts in the player (Vidstack)
-- Local playlists, dashboard stats, YouTube Takeout history import
+- Dark and light themes, per-user Piped/Invidious overrides with health checks, JSON backup export/import, OPML export of subscriptions
 - PWA (manifest + service worker)
 - Docker Compose with healthcheck and restart policy
 
@@ -52,19 +53,20 @@ For a fully local setup with a self-hosted Invidious, run `bash scripts/setup-in
 
 ## Routes
 
-| Route                   | What                                              |
-| ----------------------- | ------------------------------------------------- |
-| `/`                     | Home feed (recommendations, falls back to trending) |
-| `/trending`             | Regional trending                                 |
-| `/subscriptions`        | Subscribed channels + merged latest uploads       |
-| `/channel/:channelId`   | Channel profile and videos                        |
-| `/search`               | Video search                                      |
-| `/watch/:videoId`       | Player + related videos                           |
-| `/history`              | Watch history (signed-in)                         |
-| `/playlists`            | Local playlists                                   |
-| `/dashboard`            | Personal stats                                    |
-| `/settings`             | Theme, source instances, JSON export/import       |
-| `/login`, `/register`   | Credentials auth                                  |
+| Route                          | What                                                   |
+| ------------------------------ | ------------------------------------------------------ |
+| `/`                            | Home rows (recommendations, falls back to trending)    |
+| `/watch/:videoId`              | Player, actions, related videos, comments              |
+| `/shorts`                      | Vertical Shorts feed (`?v=` opens a given short first) |
+| `/subscriptions`               | Latest uploads from your channels, grouped by day      |
+| `/channel/:channelId`          | Channel profile: Videos, Shorts, About                 |
+| `/search`                      | Videos, channels and matches from your history         |
+| `/library`                     | My owntube: watch later, playlists, history, Takeout   |
+| `/library/watch-later`         | Full watch later list                                  |
+| `/library/playlists/:id`       | One local playlist                                     |
+| `/settings`                    | Sources, playback, appearance, data, account           |
+| `/login`, `/register`          | Credentials auth                                       |
+| `/onboarding/taste`            | First-run taste picker                                 |
 
 ## Scripts
 
@@ -98,7 +100,8 @@ All variables are documented in [.env.example](.env.example). The most important
 ```
 src/
   app/                 Next.js App Router (pages, route handlers, providers)
-  components/          UI by feature (player, search, channel, settings, …)
+  components/          UI by feature (home, search, library, settings, …) + ui/ primitives
+  player/              The player: core/ (pure logic), engine/ (media), react/, ui/
   lib/                 Pure utilities (proxies, parsers, formatters, helpers)
   server/
     auth.ts            Auth.js v5 setup
@@ -109,7 +112,6 @@ src/
     settings/          User profile / settings logic
     subscriptions/     Channel-id reconciliation helpers
     trpc/              tRPC routers, context, root
-  stores/              Zustand stores (theme, …)
   trpc/                Client-side tRPC + React Query setup
 docs/
   SELF-HOSTING.md      Self-hosted Invidious / Piped guide + backup cron
@@ -121,8 +123,9 @@ scripts/               Setup + migration scripts
 
 - **Framework**: Next.js 15 (App Router only)
 - **Language**: TypeScript (strict)
-- **UI**: Tailwind v4 + shadcn/ui (Radix), Vidstack player
-- **State**: Zustand
+- **UI**: Tailwind v4, in-house primitives (`src/components/ui/`)
+- **Player**: in-house engine on hls.js and the native `<video>` element
+- **State**: Zustand (vanilla stores for the player)
 - **API**: tRPC v11 + TanStack Query
 - **DB**: SQLite via `better-sqlite3` + Drizzle ORM
 - **Auth**: Auth.js v5 (Credentials + bcrypt)

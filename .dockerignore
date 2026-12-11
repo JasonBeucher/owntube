@@ -12,3 +12,5 @@ apps/web/data/*.db-*
 # TV client is not part of the web image
 apps/tv
 packages
+# Local agent tooling, including git worktrees with their own node_modules
+.claude
