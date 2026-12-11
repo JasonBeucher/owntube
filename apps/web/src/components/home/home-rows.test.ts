@@ -1,0 +1,216 @@
+import { describe, expect, it } from "vitest";
+import {
+  buildContinueWatching,
+  describeVideo,
+  formatTimeLeft,
+  HOME_ROW_LIMITS,
+  type HomeRowSources,
+  MAX_FEED_PAGES,
+  nextFeedCursor,
+  planHomeRows,
+} from "@/components/home/home-rows";
+import type { ResumeEntry } from "@/server/playback/plan.types";
+import type { UnifiedVideo } from "@/server/services/proxy.types";
+
+const video = (videoId: string): UnifiedVideo => ({
+  videoId,
+  title: `Video ${videoId}`,
+});
+
+const videos = (prefix: string, count: number) =>
+  Array.from({ length: count }, (_, i) => video(`${prefix}${i + 1}`));
+
+const ids = (list: readonly { videoId: string }[]) =>
+  list.map((v) => v.videoId);
+
+const sources = (patch: Partial<HomeRowSources>): HomeRowSources => ({
+  feed: [],
+  continueWatching: [],
+  fromChannels: [],
+  shorts: [],
+  trending: [],
+  ...patch,
+});
+
+const historyRow = (videoId: string) => ({
+  videoId,
+  channelId: "UC1",
+  videoTitle: `Video ${videoId}`,
+  channelName: "Channel",
+});
+
+const resume = (
+  entries: Record<string, Partial<ResumeEntry>>,
+): Map<string, ResumeEntry> =>
+  new Map(
+    Object.entries(entries).map(([videoId, entry]) => [
+      videoId,
+      {
+        positionSeconds: 300,
+        videoDurationSeconds: 600,
+        completed: false,
+        ...entry,
+      },
+    ]),
+  );
+
+describe("planHomeRows", () => {
+  it("features the first recommendation and splits the rest of the feed", () => {
+    const feed = videos("f", 30);
+    const rows = planHomeRows(sources({ feed }));
+    expect(rows.hero?.videoId).toBe("f1");
+    expect(ids(rows.forYou)).toEqual(ids(feed.slice(1, 17)));
+    expect(ids(rows.more)).toEqual(ids(feed.slice(17)));
+  });
+
+  it("shows each video once, in the first row that has it", () => {
+    const rows = planHomeRows(
+      sources({
+        feed: [video("a"), video("b"), video("c"), video("d"), video("e")],
+        fromChannels: [video("a"), video("b"), video("x")],
+        trending: [video("c"), video("x"), video("y")],
+        shorts: [video("s1"), video("s1")],
+      }),
+    );
+    expect(rows.hero?.videoId).toBe("a");
+    expect(ids(rows.fromChannels)).toEqual(["b", "x"]);
+    expect(ids(rows.forYou)).toEqual(["c", "d", "e"]);
+    expect(ids(rows.shorts)).toEqual(["s1"]);
+    expect(ids(rows.trending)).toEqual(["y"]);
+    expect(rows.more).toEqual([]);
+  });
+
+  it("keeps the grid free of what the rows above already show", () => {
+    const feed = videos("f", 20);
+    const rows = planHomeRows(
+      sources({ feed, trending: [video("f18"), video("t1")] }),
+    );
+    expect(ids(rows.trending)).toEqual(["f18", "t1"]);
+    expect(ids(rows.more)).toEqual(["f19", "f20"]);
+  });
+
+  it("drops repeats inside the feed when pages overlap", () => {
+    const rows = planHomeRows(
+      sources({ feed: [video("a"), video("b"), video("a"), video("c")] }),
+    );
+    expect(ids(rows.forYou)).toEqual(["b", "c"]);
+  });
+
+  it("caps every row", () => {
+    const rows = planHomeRows(
+      sources({
+        fromChannels: videos("c", 40),
+        shorts: videos("s", 40),
+        trending: videos("t", 40),
+      }),
+    );
+    expect(rows.hero).toBeNull();
+    expect(rows.fromChannels).toHaveLength(HOME_ROW_LIMITS.fromChannels);
+    expect(rows.shorts).toHaveLength(HOME_ROW_LIMITS.shorts);
+    expect(rows.trending).toHaveLength(HOME_ROW_LIMITS.trending);
+  });
+
+  it("keeps a video in progress out of the recommendation rows", () => {
+    const [item] = buildContinueWatching(
+      [historyRow("w1")],
+      resume({ w1: {} }),
+    );
+    const rows = planHomeRows(
+      sources({
+        feed: [video("h"), video("w1")],
+        continueWatching: item ? [item] : [],
+      }),
+    );
+    expect(ids(rows.continueWatching)).toEqual(["w1"]);
+    expect(rows.forYou).toEqual([]);
+  });
+});
+
+describe("buildContinueWatching", () => {
+  it("lists videos left part-way, newest first, once each", () => {
+    const items = buildContinueWatching(
+      [historyRow("a"), historyRow("b"), historyRow("a")],
+      resume({ a: { positionSeconds: 150 }, b: {} }),
+    );
+    expect(items).toEqual([
+      {
+        videoId: "a",
+        title: "Video a",
+        channelId: "UC1",
+        channelName: "Channel",
+        thumbnailUrl: undefined,
+        remainingSeconds: 450,
+        progress: 0.25,
+      },
+      expect.objectContaining({ videoId: "b", remainingSeconds: 300 }),
+    ]);
+  });
+
+  it("leaves out finished, barely started and unknown videos", () => {
+    const items = buildContinueWatching(
+      [historyRow("done"), historyRow("glance"), historyRow("tail")],
+      resume({
+        done: { completed: true },
+        glance: { positionSeconds: 8 },
+        tail: { positionSeconds: 590 },
+      }),
+    );
+    expect(items).toEqual([]);
+    expect(buildContinueWatching([historyRow("x")], new Map())).toEqual([]);
+  });
+
+  it("keeps a video of unknown length without a time left", () => {
+    const [item] = buildContinueWatching(
+      [historyRow("a")],
+      resume({ a: { videoDurationSeconds: 0 } }),
+    );
+    expect(item?.remainingSeconds).toBeNull();
+    expect(item?.progress).toBe(0);
+  });
+});
+
+describe("formatTimeLeft", () => {
+  it("rounds to minutes and switches to hours past one", () => {
+    expect(formatTimeLeft(20)).toBe("Under a minute left");
+    expect(formatTimeLeft(12 * 60 + 10)).toBe("12 min left");
+    expect(formatTimeLeft(65 * 60)).toBe("1 h 5 min left");
+    expect(formatTimeLeft(120 * 60)).toBe("2 h left");
+  });
+});
+
+describe("nextFeedCursor", () => {
+  const page = (count: number, hasMore = true) => ({
+    videos: Array.from({ length: count }),
+    hasMore,
+  });
+
+  it("advances by what the server served, overlap included", () => {
+    expect(nextFeedCursor(page(24), [page(24), page(24)])).toBe(48);
+  });
+
+  it("stops at the end, on an empty page and at the page cap", () => {
+    expect(nextFeedCursor(page(24, false), [page(24, false)])).toBeUndefined();
+    expect(nextFeedCursor(page(0), [page(24), page(0)])).toBeUndefined();
+    const pages = Array.from({ length: MAX_FEED_PAGES }, () => page(24));
+    expect(nextFeedCursor(page(24), pages)).toBeUndefined();
+  });
+});
+
+describe("describeVideo", () => {
+  const base = {
+    channelName: "Bench Notes",
+    viewCount: 214_000,
+    publishedText: "2 days ago",
+  };
+
+  it("joins the channel and date by default", () => {
+    expect(describeVideo(base)).toBe("Bench Notes · 2 days ago");
+  });
+
+  it("adds views when asked and skips what is unknown", () => {
+    expect(describeVideo(base, { views: true, date: false })).toBe(
+      "Bench Notes · 214K views",
+    );
+    expect(describeVideo({ viewCount: 0 }, { views: true })).toBe("");
+  });
+});

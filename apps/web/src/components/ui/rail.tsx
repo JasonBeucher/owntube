@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import {
+  type FocusEvent,
+  type KeyboardEvent,
   type ReactNode,
   useCallback,
   useEffect,
@@ -15,7 +17,8 @@ import { cn } from "@/lib/utils";
 
 /**
  * A titled horizontal row of items. Scrolls with touch, trackpad, the arrow
- * buttons (pointer devices) or Tab; the row bleeds to the page edges.
+ * buttons (pointer devices), Tab or the Left and Right keys; the row bleeds
+ * to the page edges.
  */
 export function Rail({
   title,
@@ -54,8 +57,53 @@ export function Rail({
     updateEdges();
     const observer = new ResizeObserver(updateEdges);
     observer.observe(scroller);
-    return () => observer.disconnect();
+    // Items arriving or leaving change the scroll width, not the row's size.
+    const mutations = new MutationObserver(updateEdges);
+    mutations.observe(scroller, { childList: true });
+    return () => {
+      observer.disconnect();
+      mutations.disconnect();
+    };
   }, [updateEdges]);
+
+  /** Left and Right move between items, past the controls inside each one. */
+  function onKeyDown(event: KeyboardEvent<HTMLUListElement>) {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+      return;
+    }
+    const target = event.target as HTMLElement;
+    // Fields, menus and dialogs opened from an item keep their own arrows.
+    if (target.closest("input, textarea, select, dialog, [popover]")) return;
+    const item = target.closest("li");
+    if (!item || item.parentElement !== event.currentTarget) return;
+    const sibling =
+      event.key === "ArrowRight"
+        ? item.nextElementSibling
+        : item.previousElementSibling;
+    const focusable = sibling?.querySelector<HTMLElement>(
+      "a[href], button:not([disabled])",
+    );
+    if (!focusable) return;
+    event.preventDefault();
+    focusable.focus();
+  }
+
+  /** An item reached by keyboard scrolls fully into view; a click doesn't. */
+  function onFocus(event: FocusEvent<HTMLUListElement>) {
+    const target = event.target as HTMLElement;
+    if (!target.matches(":focus-visible")) return;
+    const item = target.closest("li");
+    if (!item || item.parentElement !== event.currentTarget) return;
+    const reduceMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    item.scrollIntoView({
+      block: "nearest",
+      inline: "nearest",
+      behavior: reduceMotion ? "auto" : "smooth",
+    });
+  }
 
   function scrollByPage(direction: 1 | -1) {
     const scroller = scrollerRef.current;
@@ -112,6 +160,8 @@ export function Rail({
       <ul
         ref={scrollerRef}
         onScroll={updateEdges}
+        onKeyDown={onKeyDown}
+        onFocus={onFocus}
         className="gutter gutter-scroll no-scrollbar flex snap-x gap-3 overflow-x-auto overscroll-x-contain pt-1 pb-4"
       >
         {children}
