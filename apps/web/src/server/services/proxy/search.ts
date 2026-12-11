@@ -42,7 +42,11 @@ export function buildPipedSearchUrl(
   input: SearchVideosInput,
   filter: "all" | "channels" = "all",
 ): string {
-  const u = new URL("/search", `${base}/`);
+  // Piped serves the pages after the first on their own route.
+  const u = new URL(
+    input.continuation ? "/nextpage/search" : "/search",
+    `${base}/`,
+  );
   u.searchParams.set("q", input.q);
   u.searchParams.set("filter", filter);
   if (input.region) {
@@ -171,7 +175,9 @@ function parseInvidiousSearch(
       }
     }
   }
-  const continuation = videos.length >= limit ? String(page + 1) : null;
+  // A page mixes videos with channels and playlists, so it rarely holds
+  // `limit` videos; only an empty page marks the end.
+  const continuation = data.length > 0 ? String(page + 1) : null;
   return { videos, channels, continuation };
 }
 
@@ -336,6 +342,8 @@ export async function searchVideos(
   ) {
     const stale = readStaleSearchCache(db, key);
     if (stale) return stale;
+    // A source answered and found nothing: no results, not an outage.
+    if (resolved) return resolved;
     throwIfUpstreamFailed(errors, "no results");
   }
   writeCache(

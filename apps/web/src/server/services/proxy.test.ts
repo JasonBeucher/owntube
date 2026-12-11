@@ -399,6 +399,107 @@ describe("searchVideos", () => {
     sqlite.close();
   });
 
+  it("asks Piped's next-page route for the pages after the first", async () => {
+    const { db, sqlite } = createTestDb();
+    process.env.PIPED_BASE_URL = "https://piped.test";
+    vi.mocked(fetch).mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          items: [
+            { type: "stream", url: "/watch?v=dQw4w9WgXcQ", title: "Page 2" },
+          ],
+          nextpage: "token-3",
+        }),
+      ),
+    );
+
+    const r = await searchVideos(db, {
+      q: "rick",
+      limit: 10,
+      continuation: "token-2",
+    });
+
+    const url = new URL(String(vi.mocked(fetch).mock.calls[0]?.[0]));
+    expect(url.pathname).toBe("/nextpage/search");
+    expect(url.searchParams.get("nextpage")).toBe("token-2");
+    expect(url.searchParams.get("q")).toBe("rick");
+    expect(r.videos[0]?.title).toBe("Page 2");
+    expect(r.continuation).toBe("token-3");
+    sqlite.close();
+  });
+
+  it("pages Invidious search until a page comes back empty", async () => {
+    const { db, sqlite } = createTestDb();
+    process.env.PIPED_BASE_URL = "https://piped.test";
+    process.env.INVIDIOUS_BASE_URL = "https://inv.test";
+    vi.mocked(fetch).mockImplementation((input) => {
+      const u = new URL(String(input));
+      if (u.hostname === "piped.test") {
+        return Promise.reject(new Error("down"));
+      }
+      const items =
+        u.searchParams.get("page") === "1"
+          ? [
+              {
+                type: "channel",
+                authorId: "UCmixed",
+                author: "Mixed Channel",
+              },
+              {
+                type: "video",
+                videoId: "abc12345678",
+                title: "Only video",
+                author: "Creator",
+                authorId: "UCxyz",
+              },
+            ]
+          : [];
+      return Promise.resolve(new Response(JSON.stringify(items)));
+    });
+
+    const first = await searchVideos(db, { q: "mixed", limit: 20 });
+    expect(first.videos).toHaveLength(1);
+    expect(first.continuation).toBe("2");
+
+    const last = await searchVideos(db, {
+      q: "mixed",
+      limit: 20,
+      continuation: "2",
+    });
+    expect(last.videos).toHaveLength(0);
+    expect(last.continuation).toBeNull();
+    sqlite.close();
+  });
+
+  it("returns an empty result when a source answers with nothing", async () => {
+    const { db, sqlite } = createTestDb();
+    process.env.PIPED_BASE_URL = "https://piped.test";
+    process.env.INVIDIOUS_BASE_URL = "https://inv.test";
+    vi.mocked(fetch).mockImplementation((input) =>
+      new URL(String(input)).hostname === "piped.test"
+        ? Promise.reject(new Error("down"))
+        : Promise.resolve(new Response("[]")),
+    );
+
+    const r = await searchVideos(db, { q: "zzqxjv", limit: 20 });
+    expect(r.videos).toEqual([]);
+    expect(r.channels).toEqual([]);
+    expect(r.sourceUsed).toBe("invidious");
+    sqlite.close();
+  });
+
+  it("still fails when no source answers", async () => {
+    const { db, sqlite } = createTestDb();
+    process.env.PIPED_BASE_URL = "https://piped.test";
+    process.env.INVIDIOUS_BASE_URL = "https://inv.test";
+    vi.mocked(fetch).mockRejectedValue(new Error("down"));
+
+    await expect(
+      searchVideos(db, { q: "nothing up", limit: 20 }),
+    ).rejects.toBeInstanceOf(UpstreamUnavailableError);
+    sqlite.close();
+  });
+
   it("returns video detail from Piped stream endpoint", async () => {
     const { db, sqlite } = createTestDb();
     process.env.PIPED_BASE_URL = "https://piped.test";
