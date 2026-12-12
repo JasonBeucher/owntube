@@ -11,6 +11,7 @@ import { channelCacheKey } from "@/server/services/proxy/cache";
 import { runThemePass } from "@/server/themes/pipeline";
 import {
   clearAiThemes,
+  deleteTheme,
   listUserThemes,
   readChannelThemes,
   saveUserClassification,
@@ -214,6 +215,34 @@ describe("runThemePass", () => {
         .map((theme) => theme.slug)
         .sort(),
     ).toEqual(["divertissement", "high-tech", "jeux-video"]);
+    sqlite.close();
+  });
+
+  it("keeps going when the user deletes a theme during the pass", async () => {
+    const { db, sqlite, userId } = seed();
+    vi.mocked(fetch).mockImplementation(
+      fakeLlm({
+        classify: (names) => {
+          const fun = listUserThemes(db, userId).find(
+            (theme) => theme.slug === "divertissement",
+          );
+          if (fun) deleteTheme(db, userId, fun.id);
+          return Object.fromEntries(
+            names.map((name, index) => [
+              `c${index + 1}`,
+              THEME_BY_CHANNEL[name],
+            ]),
+          );
+        },
+      }),
+    );
+    const result = await runThemePass(db, userId);
+    expect(result.classified).toBe(4);
+    const rows = new Map(
+      readChannelThemes(db, userId).map((row) => [row.channelId, row]),
+    );
+    expect(rows.get("UCsqueezie")).toMatchObject({ themeId: null });
+    expect(rows.get("UCgotaga")).toMatchObject({ secondaryThemeId: null });
     sqlite.close();
   });
 

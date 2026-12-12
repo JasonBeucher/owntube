@@ -203,7 +203,7 @@ export async function runThemePass(
   const report = (phase: ThemePassPhase, done: number, total: number) =>
     options.onProgress?.({ phase, done, total });
 
-  let themeRows = listUserThemes(db, userId);
+  const themeRows = listUserThemes(db, userId);
 
   if (themeRows.length === 0 || options.rebuild) {
     report("taxonomy", 0, 1);
@@ -247,7 +247,6 @@ export async function runThemePass(
       );
     }
     result.themesAdded += insertThemes(db, userId, proposals, "ai").length;
-    themeRows = listUserThemes(db, userId);
     report("taxonomy", 1, 1);
   }
 
@@ -259,7 +258,6 @@ export async function runThemePass(
     const described = batch.map((channel, index) =>
       toPromptChannel(channel, loaded[index] as ChannelContext),
     );
-    const idBySlug = new Map(themeRows.map((theme) => [theme.slug, theme.id]));
     let answer: Record<string, unknown>;
     try {
       answer = await askLlm(
@@ -274,6 +272,11 @@ export async function runThemePass(
       );
       return 0;
     }
+    // The user may merge or delete a theme while the LLM answers: the answer
+    // maps onto the themes that exist now, a removed one reading as Other.
+    const idBySlug = new Map(
+      listUserThemes(db, userId).map((theme) => [theme.slug, theme.id]),
+    );
     const validSlugs = new Set(idBySlug.keys());
     let saved = 0;
     batch.forEach((channel, index) => {
@@ -302,6 +305,14 @@ export async function runThemePass(
     return saved;
   };
 
+  /** Themes as they stand now: a pass is long and the user may edit them. */
+  const currentPromptThemes = () =>
+    toPromptThemes(
+      listUserThemes(db, userId),
+      readChannelThemes(db, userId),
+      channelNames,
+    );
+
   const classified = new Set(
     readChannelThemes(db, userId).map((row) => row.channelId),
   );
@@ -312,15 +323,10 @@ export async function runThemePass(
         !options.skipChannelIds?.has(channel.channelId),
     )
     .sort(byViewsDesc);
-  let promptThemes = toPromptThemes(
-    themeRows,
-    readChannelThemes(db, userId),
-    channelNames,
-  );
   const batches = chunk(pending, BATCH_SIZE);
   for (const [index, batch] of batches.entries()) {
     report("classify", index * BATCH_SIZE, pending.length);
-    result.classified += await classifyBatch(batch, promptThemes);
+    result.classified += await classifyBatch(batch, currentPromptThemes());
   }
 
   if (result.classified < MISSING_MIN_CLASSIFIED) return result;
@@ -352,7 +358,7 @@ export async function runThemePass(
   let proposals: ReturnType<typeof normalizeThemeProposals>;
   try {
     const answer = await askLlm(
-      buildMissingThemesMessages(promptThemes, described),
+      buildMissingThemesMessages(currentPromptThemes(), described),
       themeProposalsSchema,
       {
         purpose: "themes.missing",
@@ -361,7 +367,11 @@ export async function runThemePass(
         maxTokens: 8000,
       },
     );
-    proposals = normalizeThemeProposals(answer, themeRows, MISSING_MAX_THEMES);
+    proposals = normalizeThemeProposals(
+      answer,
+      listUserThemes(db, userId),
+      MISSING_MAX_THEMES,
+    );
   } catch (error) {
     if (!(error instanceof LlmInvalidAnswerError)) throw error;
     logger.warn("themes.missing_themes_skipped", { userId });
@@ -369,12 +379,6 @@ export async function runThemePass(
   }
   if (proposals.length === 0) return result;
   result.themesAdded += insertThemes(db, userId, proposals, "ai").length;
-  themeRows = listUserThemes(db, userId);
-  promptThemes = toPromptThemes(
-    themeRows,
-    readChannelThemes(db, userId),
-    channelNames,
-  );
 
   const exampleNames = new Set(
     proposals.flatMap((proposal) =>
@@ -392,7 +396,7 @@ export async function runThemePass(
   const reclassifyBatches = chunk(toReclassify, BATCH_SIZE);
   for (const [index, batch] of reclassifyBatches.entries()) {
     report("reclassify", index * BATCH_SIZE, toReclassify.length);
-    result.reclassified += await classifyBatch(batch, promptThemes);
+    result.reclassified += await classifyBatch(batch, currentPromptThemes());
   }
   return result;
 }
