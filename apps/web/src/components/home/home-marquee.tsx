@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { formatRuntime } from "@/components/home/home-rows";
 import {
   buildLoopTrack,
@@ -46,11 +47,18 @@ function watchHref(videoId: string): string {
   return `/watch/${encodeURIComponent(videoId)}`;
 }
 
+type SlidePlace = "before" | "middle" | "after";
+
+function slidePlace(index: number, selected: number): SlidePlace {
+  if (index === selected) return "middle";
+  return index < selected ? "before" : "after";
+}
+
 function FeatureSlide({
   video,
   position,
   count,
-  selected,
+  place,
   copy,
   signedIn,
   recommended,
@@ -59,8 +67,9 @@ function FeatureSlide({
   video: UnifiedVideo;
   position: number;
   count: number;
-  /** The slide in the middle: the only one that takes focus and clicks. */
-  selected: boolean;
+  /** Where the slide sits from the middle one, the only one that takes focus
+   *  and clicks. */
+  place: SlidePlace;
   /** A loop copy, hidden from assistive technologies. */
   copy: boolean;
   signedIn: boolean;
@@ -79,6 +88,7 @@ function FeatureSlide({
   const byline = [video.channelName, runtime, formatViews(video.viewCount)]
     .filter(Boolean)
     .join(" · ");
+  const selected = place === "middle";
   const loading = position === 0 && !copy ? "eager" : "lazy";
   const actionVideo = {
     videoId: video.videoId,
@@ -90,9 +100,13 @@ function FeatureSlide({
   return (
     <div
       aria-hidden={copy || undefined}
+      // Side slides are smaller and dimmed, shrinking towards the middle one
+      // so they stay close to it.
       className={cn(
-        "relative shrink-0 basis-full snap-start transition-opacity duration-300 md:w-[var(--slide-w)] md:basis-auto md:snap-center",
-        !selected && "md:opacity-45 md:hover:opacity-70",
+        "relative shrink-0 basis-full snap-start transition-[opacity,scale] duration-300 md:w-[var(--slide-w)] md:basis-auto md:snap-center",
+        !selected && "md:scale-[0.86] md:opacity-45 md:hover:opacity-70",
+        place === "before" && "origin-right",
+        place === "after" && "origin-left",
       )}
     >
       {/* Always dark: the text sits on a scrim whatever the page theme. */}
@@ -240,12 +254,21 @@ export function HomeMarquee({
     setSelectedIndex(Math.round(strip.scrollLeft / step));
     if (settleTimer.current !== null) window.clearTimeout(settleTimer.current);
     settleTimer.current = window.setTimeout(() => {
+      const settledStep = stride(strip);
       const wrapped = loopedScrollLeft(
         strip.scrollLeft,
-        stride(strip),
+        settledStep,
         videos.length,
       );
-      if (wrapped !== null) strip.scrollLeft = wrapped;
+      if (wrapped === null) return;
+      // The original takes the copy's place at once: its size and dimming
+      // switch without their transitions.
+      strip.setAttribute("data-jumping", "");
+      flushSync(() => setSelectedIndex(Math.round(wrapped / settledStep)));
+      strip.scrollLeft = wrapped;
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => strip.removeAttribute("data-jumping")),
+      );
     }, SETTLE_MS);
   }
 
@@ -258,7 +281,7 @@ export function HomeMarquee({
       <div
         ref={stripRef}
         onScroll={onScroll}
-        className="no-scrollbar flex snap-x snap-mandatory gap-4 overflow-x-auto overscroll-x-contain max-md:gutter max-md:gutter-scroll md:px-[calc((100cqw-var(--slide-w))/2)]"
+        className="no-scrollbar flex snap-x snap-mandatory gap-4 overflow-x-auto overscroll-x-contain max-md:gutter max-md:gutter-scroll md:px-[calc((100cqw-var(--slide-w))/2)] [&[data-jumping]>*]:transition-none"
       >
         {track.map((slide, index) => (
           <FeatureSlide
@@ -266,7 +289,7 @@ export function HomeMarquee({
             video={slide.item}
             position={slide.position}
             count={videos.length}
-            selected={index === selected}
+            place={slidePlace(index, selected)}
             copy={slide.copy}
             signedIn={signedIn}
             recommended={recommended}
