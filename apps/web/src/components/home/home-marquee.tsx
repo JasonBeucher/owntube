@@ -15,10 +15,12 @@ import { formatViews } from "@/lib/video-display";
 import type { UnifiedVideo } from "@/server/services/proxy.types";
 
 /**
- * A slide's frame: wide on larger screens, capped in height on very wide
- * ones. Phones stack the still over the text instead.
+ * A slide's frame: the 16:9 of a thumbnail, as wide as the page allows while
+ * staying within the screen's height. Phones stack the still over the text
+ * instead.
  */
-const SLIDE_FRAME = "md:aspect-[2.4] md:max-h-[min(640px,72svh)]";
+const SLIDE_FRAME =
+  "w-full md:aspect-video md:w-[min(100%,calc(min(760px,72svh)*16/9))]";
 
 /** Darkens the artwork under the text, whatever the page theme. */
 const SLIDE_SCRIM =
@@ -63,84 +65,87 @@ function FeatureSlide({
   };
 
   return (
-    // Always dark: the text sits on a scrim whatever the page theme.
-    <article
-      data-theme="dark"
-      aria-roledescription="slide"
-      aria-label={`${position + 1} of ${count}`}
-      inert={!active}
-      className={cn(
-        "group relative isolate flex shrink-0 basis-full snap-start flex-col overflow-hidden rounded-panel bg-[rgb(var(--scrim))] text-fg",
-        SLIDE_FRAME,
-      )}
-    >
-      {/* A blurred copy of the still fills what the 16:9 picture leaves. */}
-      <div aria-hidden="true" className="absolute inset-0 -z-10">
-        <VideoThumbnailImage
-          videoId={video.videoId}
-          url={video.thumbnailUrl}
-          variant="hero"
-          loading={loading}
-          className="scale-110 opacity-60 blur-2xl"
-        />
-      </div>
-      {/* The still itself, never cropped: on top on phones, centred and
-          fading into its copy on wider screens. */}
-      <div
-        aria-hidden="true"
-        className="relative aspect-video w-full md:absolute md:inset-y-0 md:left-1/2 md:h-full md:w-auto md:-translate-x-1/2 md:[mask-image:linear-gradient(90deg,transparent,black_14%,black_86%,transparent)]"
+    // Each slide takes the strip's width; the frame is centred in it.
+    <div className="flex shrink-0 basis-full snap-start justify-center">
+      {/* Always dark: the text sits on a scrim whatever the page theme. */}
+      <article
+        data-theme="dark"
+        aria-roledescription="slide"
+        aria-label={`${position + 1} of ${count}`}
+        inert={!active}
+        className={cn(
+          "group relative isolate flex flex-col overflow-hidden rounded-panel bg-[rgb(var(--scrim))] text-fg",
+          SLIDE_FRAME,
+        )}
       >
-        <VideoThumbnailImage
-          videoId={video.videoId}
-          url={video.thumbnailUrl}
-          variant="hero"
-          loading={loading}
-        />
-      </div>
-      <div
-        aria-hidden="true"
-        className={cn("pointer-events-none absolute inset-0", SLIDE_SCRIM)}
-      />
-      {/* The whole picture opens the video; the title link carries the name. */}
-      <Link
-        href={href}
-        tabIndex={-1}
-        aria-hidden="true"
-        className="absolute inset-0"
-      />
-      {/* The quick actions of a thumbnail, in the slide's corner. */}
-      {signedIn ? (
-        <div className="absolute top-3 right-3 z-10 flex gap-2 md:top-4 md:right-4">
-          <WatchLaterButton video={actionVideo} />
-          <VideoCardMenu
-            appearance="overlay"
-            recommended={recommended}
-            reason={reason}
-            video={actionVideo}
+        {/* On phones, a blurred copy of the still tints the text under it. */}
+        <div aria-hidden="true" className="absolute inset-0 -z-10 md:hidden">
+          <VideoThumbnailImage
+            videoId={video.videoId}
+            url={video.thumbnailUrl}
+            variant="hero"
+            loading={loading}
+            className="scale-110 opacity-60 blur-2xl"
           />
         </div>
-      ) : null}
+        {/* The still itself, never cropped: on top on phones, filling the
+          frame on wider screens. */}
+        <div
+          aria-hidden="true"
+          className="relative aspect-video w-full md:absolute md:inset-0 md:aspect-auto md:h-full"
+        >
+          <VideoThumbnailImage
+            videoId={video.videoId}
+            url={video.thumbnailUrl}
+            variant="hero"
+            loading={loading}
+          />
+        </div>
+        <div
+          aria-hidden="true"
+          className={cn("pointer-events-none absolute inset-0", SLIDE_SCRIM)}
+        />
+        {/* The whole picture opens the video; the title link carries the name. */}
+        <Link
+          href={href}
+          tabIndex={-1}
+          aria-hidden="true"
+          className="absolute inset-0"
+        />
+        {/* The quick actions of a thumbnail, in the slide's corner. */}
+        {signedIn ? (
+          <div className="absolute top-3 right-3 z-10 flex gap-2 md:top-4 md:right-4">
+            <WatchLaterButton video={actionVideo} />
+            <VideoCardMenu
+              appearance="overlay"
+              recommended={recommended}
+              reason={reason}
+              video={actionVideo}
+            />
+          </div>
+        ) : null}
 
-      <div className="pointer-events-none relative mt-auto flex flex-col items-center gap-2 px-5 pt-3 pb-5 text-center md:px-[8%] md:pb-[clamp(20px,2.6vw,40px)] [&_a]:pointer-events-auto [&_button]:pointer-events-auto">
-        {video.isLive || byline ? (
-          <p className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs font-semibold text-fg-2 [text-shadow:0_1px_5px_rgb(0_0_0/0.6)] md:text-sm">
-            {video.isLive ? <Badge variant="live">Live</Badge> : null}
-            {byline}
-          </p>
-        ) : null}
-        <h2 className="line-clamp-3 max-w-[23em] font-poster text-[clamp(1.75rem,6.6vw,2.625rem)] leading-[1.02] font-bold text-balance [overflow-wrap:anywhere] [text-shadow:0_2px_18px_rgb(0_0_0/0.45)] md:line-clamp-2 md:text-[clamp(2rem,3.8vw,4rem)]">
-          <Link href={href}>{video.title}</Link>
-        </h2>
-        {reason ? (
-          <p className="text-sm text-reason md:text-md">{reason}</p>
-        ) : null}
-      </div>
-    </article>
+        <div className="pointer-events-none relative mt-auto flex flex-col items-center gap-2 px-5 pt-3 pb-5 text-center md:px-[8%] md:pb-[clamp(20px,2.6vw,40px)] [&_a]:pointer-events-auto [&_button]:pointer-events-auto">
+          {video.isLive || byline ? (
+            <p className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs font-semibold text-fg-2 [text-shadow:0_1px_5px_rgb(0_0_0/0.6)] md:text-sm">
+              {video.isLive ? <Badge variant="live">Live</Badge> : null}
+              {byline}
+            </p>
+          ) : null}
+          <h2 className="line-clamp-3 max-w-[23em] font-poster text-[clamp(1.75rem,6.6vw,2.625rem)] leading-[1.02] font-bold text-balance [overflow-wrap:anywhere] [text-shadow:0_2px_18px_rgb(0_0_0/0.45)] md:line-clamp-2 md:text-[clamp(1.75rem,3.2vw,3.5rem)]">
+            <Link href={href}>{video.title}</Link>
+          </h2>
+          {reason ? (
+            <p className="text-sm text-reason md:text-md">{reason}</p>
+          ) : null}
+        </div>
+      </article>
+    </div>
   );
 }
 
 /**
- * The first picks of a feed as a carousel of wide slides: swipe, scroll, the
+ * The first picks of a feed as a carousel of large thumbnails: swipe, scroll, the
  * side arrows or the dots move between them. Only the slide in view takes
  * focus and clicks.
  */
@@ -259,10 +264,8 @@ export function HomeMarquee({
 
 export function HomeMarqueeSkeleton() {
   return (
-    <div aria-hidden="true" className="gutter pb-10">
-      <Skeleton
-        className={cn("aspect-[10/11] w-full rounded-panel", SLIDE_FRAME)}
-      />
+    <div aria-hidden="true" className="gutter flex justify-center pb-10">
+      <Skeleton className={cn("aspect-[10/11] rounded-panel", SLIDE_FRAME)} />
     </div>
   );
 }
