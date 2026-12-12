@@ -53,6 +53,16 @@ export function describeThemesForPrompt(
   ].join("\n");
 }
 
+/**
+ * Without these two rules the LLM cuts one scene of creators by video format
+ * ("Tests & expériences" beside "Divertissement"), and channels that mix
+ * formats land on either side.
+ */
+const UNIVERSE_NOT_FORMAT =
+  "un thème est un univers ou un domaine (ce dont parlent les vidéos, ou la scène de créateurs à laquelle la chaîne appartient), jamais un format de vidéo : tests, défis, expériences, réactions, vlogs, lives, podcasts ou interviews sont des formats que les mêmes créateurs mélangent";
+const COLLABORATIONS_RULE =
+  "des créateurs qui collaborent souvent (cités dans les titres avec « ft. », « avec », « with » ou @) appartiennent au même thème";
+
 const THEME_LIST_FORMAT =
   'Réponds uniquement en JSON : {"themes":[{"id":"slug-court","name":"…","description":"une phrase","examples":["jusqu\'à 8 chaînes de la liste"]}]}';
 
@@ -65,6 +75,8 @@ export function buildTaxonomyMessages(
     "On te donne les chaînes que l'utilisateur regarde, avec son nombre de vues et 3 titres récents. Propose entre 10 et 16 thèmes.",
     "Règles :",
     "- des thèmes durables, encore valables dans un an : un genre ou un domaine, jamais l'actualité d'un seul jeu, film ou événement ;",
+    `- ${UNIVERSE_NOT_FORMAT} ;`,
+    `- ${COLLABORATIONS_RULE} ;`,
     "- un thème « Jeux vidéo » large pour les créateurs gaming variés ; ne crée un sous-thème de jeu vidéo que s'il réunit beaucoup de vues à lui seul ;",
     "- couvre aussi les petits centres d'intérêt nets (au moins 3 chaînes qui vont ensemble), même peu regardés ;",
     "- noms courts en français (1 à 3 mots), thèmes distincts qui se chevauchent peu ;",
@@ -119,6 +131,8 @@ export function buildClassificationMessages(
         "- theme2 : l'id d'un second thème seulement si une part nette de ses vidéos y appartient, sinon null ;",
         "- confidence : entre 0 et 1, pour le thème principal. Si tu n'as que le nom et que tu ne connais pas la chaîne, mets une confiance basse.",
         "Une chaîne citée en exemple d'un thème va dans ce thème.",
+        "Range une chaîne selon son univers, pas selon le format de ses vidéos : une chaîne qui mélange tests, défis et vlogs va dans le thème de sa scène de créateurs.",
+        "Les créateurs cités dans ses titres (« ft. », « avec », « with », @) sont un fort indice : s'ils sont en exemple d'un thème, c'est probablement le bon.",
         'Réponds uniquement en JSON, une entrée par chaîne : {"c1":{"theme":"id","theme2":null,"confidence":0.9},"c2":…}',
       ].join("\n"),
     },
@@ -138,7 +152,7 @@ export function buildMissingThemesMessages(
         describeThemesForPrompt(themes),
         "",
         "Les chaînes qu'on te donne n'y trouvent pas bien leur place.",
-        "Propose de 0 à 8 nouveaux thèmes durables (un genre ou un domaine, pas un événement), chacun couvrant au moins 3 de ces chaînes.",
+        "Propose de 0 à 8 nouveaux thèmes durables, chacun couvrant au moins 3 de ces chaînes : un genre ou un domaine, ni un événement ni un format de vidéo (tests, défis, réactions, vlogs, lives, podcasts).",
         "Ne recrée pas un thème existant. Noms courts en français (1 à 3 mots).",
         THEME_LIST_FORMAT,
       ].join("\n"),

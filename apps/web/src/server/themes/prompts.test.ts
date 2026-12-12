@@ -25,6 +25,8 @@ describe("buildTaxonomyMessages", () => {
   it("lists channels with views and three titles", () => {
     const [system, user] = buildTaxonomyMessages([gotaga], []);
     expect(system?.content).toContain("entre 10 et 16 thèmes");
+    expect(system?.content).toContain("jamais un format de vidéo");
+    expect(system?.content).toContain("collaborent souvent");
     expect(system?.content).not.toContain("déjà ces thèmes");
     expect(user?.content).toBe(
       "Chaînes regardées (1) :\n- GOTAGA (107 vues) : the WORST GTA 6 player... | BACK ON LAN | I am SCREWED...",
@@ -47,6 +49,7 @@ describe("buildClassificationMessages", () => {
       [gotaga, { name: "Inconnue", views: 0, description: "", titles: [] }],
     );
     expect(system?.content).toContain("- other : Autre");
+    expect(system?.content).toContain("pas selon le format de ses vidéos");
     expect(user?.content).toBe(
       [
         "c1 — GOTAGA",
@@ -64,6 +67,7 @@ describe("buildMissingThemesMessages", () => {
   it("asks for new themes beside the current ones", () => {
     const [system, user] = buildMissingThemesMessages([gaming], [gotaga]);
     expect(system?.content).toContain("de 0 à 8 nouveaux thèmes");
+    expect(system?.content).toContain("ni un format de vidéo");
     expect(system?.content).toContain("- jeux-video : Jeux vidéo");
     expect(user?.content).toContain("Chaînes mal classées (1)");
   });
