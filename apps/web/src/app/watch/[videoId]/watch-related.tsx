@@ -86,7 +86,7 @@ export function WatchRelated({
             <li key={video.videoId}>
               <FeedVideoCard
                 video={video}
-                meta={fromFeed ? "reason" : "views"}
+                meta={fromFeed ? "date" : "views"}
                 signedIn={signedIn}
                 recommended={fromFeed ? personalized : true}
               />

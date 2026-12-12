@@ -278,7 +278,7 @@ function MainFeed({ region, signedIn }: { region: string; signedIn: boolean }) {
             title={personalized ? "For you" : "Trending"}
             subtitle={forYouSubtitle}
             videos={rows.forYou}
-            meta={personalized ? "reason" : "views"}
+            meta={personalized ? "date" : "views"}
             signedIn={signedIn}
             recommended={personalized}
           />

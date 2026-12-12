@@ -17,6 +17,7 @@ import {
   wrapIndex,
 } from "@/components/home/marquee-loop";
 import { Badge } from "@/components/ui/badge";
+import { IconButton } from "@/components/ui/button";
 import { IconChevronLeft, IconChevronRight } from "@/components/ui/icons";
 import { Skeleton } from "@/components/ui/skeleton";
 import { VideoThumbnailImage } from "@/components/ui/video-card";
@@ -41,6 +42,13 @@ const SLIDE_SIZE =
 /** Darkens the artwork under the text, whatever the page theme. */
 const SLIDE_SCRIM =
   "bg-[linear-gradient(0deg,rgb(var(--scrim)/0.94)_0%,rgb(var(--scrim)/0.72)_30%,rgb(var(--scrim)/0.18)_62%,transparent_85%)]";
+
+/**
+ * A round frosted arrow in the middle of a side space, level with the middle
+ * of the slide (the dots take the last 2.5rem of the carousel).
+ */
+const SIDE_ARROW =
+  "absolute top-[calc((100%_-_2.5rem)/2)] z-10 hidden -translate-y-1/2 shadow-float transition-[background-color,scale] hover:scale-105 active:scale-95 md:inline-flex lg:size-14 lg:[&_svg]:size-6 [&_svg]:transition-transform";
 
 /** Time for the strip to come to rest after its last move. */
 const SETTLE_MS = 700;
@@ -384,22 +392,28 @@ export function HomeMarquee({
       </div>
       {looping ? (
         <>
-          <button
-            type="button"
-            aria-label="Previous featured video"
+          <IconButton
+            label="Previous featured video"
+            variant="overlay"
             onClick={() => move(-1)}
-            className="absolute top-0 bottom-10 left-0 hidden w-12 place-items-center text-fg-2 hover:bg-raised/40 hover:text-fg lg:grid"
+            className={cn(
+              SIDE_ARROW,
+              "left-[calc((100cqw_-_var(--slide-w))/4)] -translate-x-1/2 hover:[&_svg]:-translate-x-0.5",
+            )}
           >
             <IconChevronLeft />
-          </button>
-          <button
-            type="button"
-            aria-label="Next featured video"
+          </IconButton>
+          <IconButton
+            label="Next featured video"
+            variant="overlay"
             onClick={() => move(1)}
-            className="absolute top-0 right-0 bottom-10 hidden w-12 place-items-center text-fg-2 hover:bg-raised/40 hover:text-fg lg:grid"
+            className={cn(
+              SIDE_ARROW,
+              "right-[calc((100cqw_-_var(--slide-w))/4)] translate-x-1/2 hover:[&_svg]:translate-x-0.5",
+            )}
           >
             <IconChevronRight />
-          </button>
+          </IconButton>
           <div className="flex h-10 items-center justify-center">
             {videos.map((video, index) => (
               <button

@@ -15,10 +15,14 @@ import { IconButton } from "@/components/ui/button";
 import { IconChevronLeft, IconChevronRight } from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
 
+/** A round arrow laid over a row's edge, shown while the row is hovered. */
+const RAIL_ARROW =
+  "absolute top-[var(--rail-arrow-y,50%)] z-20 hidden -translate-y-1/2 opacity-0 shadow-float transition-[opacity,background-color] enabled:group-hover/rail:opacity-100 enabled:focus-visible:opacity-100 disabled:pointer-events-none disabled:opacity-0 [&_svg]:transition-transform [@media(hover:hover)]:inline-flex";
+
 /**
- * A titled horizontal row of items. Scrolls with touch, trackpad, the arrow
- * buttons (pointer devices), Tab or the Left and Right keys; the row bleeds
- * to the page edges.
+ * A titled horizontal row of items. Scrolls with touch, trackpad, the arrows
+ * over its edges (pointer devices), Tab or the Left and Right keys; the row
+ * bleeds to the page edges.
  */
 export function Rail({
   title,
@@ -38,6 +42,7 @@ export function Rail({
   className?: string;
 }) {
   const headingId = useId();
+  const frameRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLUListElement>(null);
   const [edges, setEdges] = useState({ start: true, end: true });
 
@@ -51,20 +56,40 @@ export function Rail({
     });
   }, []);
 
+  /** The arrows sit level with the middle of the items' pictures. */
+  const placeArrows = useCallback(() => {
+    const frame = frameRef.current;
+    const scroller = scrollerRef.current;
+    if (!frame || !scroller) return;
+    const media =
+      scroller.querySelector<HTMLElement>("[data-rail-media]") ??
+      scroller.querySelector<HTMLElement>(":scope > li");
+    if (!media) return;
+    const middle =
+      media.getBoundingClientRect().top -
+      frame.getBoundingClientRect().top +
+      media.offsetHeight / 2;
+    frame.style.setProperty("--rail-arrow-y", `${Math.round(middle)}px`);
+  }, []);
+
   useEffect(() => {
     const scroller = scrollerRef.current;
     if (!scroller) return;
-    updateEdges();
-    const observer = new ResizeObserver(updateEdges);
+    const update = () => {
+      updateEdges();
+      placeArrows();
+    };
+    update();
+    const observer = new ResizeObserver(update);
     observer.observe(scroller);
     // Items arriving or leaving change the scroll width, not the row's size.
-    const mutations = new MutationObserver(updateEdges);
+    const mutations = new MutationObserver(update);
     mutations.observe(scroller, { childList: true });
     return () => {
       observer.disconnect();
       mutations.disconnect();
     };
-  }, [updateEdges]);
+  }, [updateEdges, placeArrows]);
 
   /** Left and Right move between items, past the controls inside each one. */
   function onKeyDown(event: KeyboardEvent<HTMLUListElement>) {
@@ -133,39 +158,45 @@ export function Rail({
             {seeAllLabel}
           </Link>
         ) : null}
-        <div className="ml-auto flex items-center gap-2">
-          {actions}
-          <div className="hidden gap-1 [@media(hover:hover)]:flex">
-            <IconButton
-              label="Scroll left"
-              size="sm"
-              variant="secondary"
-              disabled={edges.start}
-              onClick={() => scrollByPage(-1)}
-            >
-              <IconChevronLeft />
-            </IconButton>
-            <IconButton
-              label="Scroll right"
-              size="sm"
-              variant="secondary"
-              disabled={edges.end}
-              onClick={() => scrollByPage(1)}
-            >
-              <IconChevronRight />
-            </IconButton>
-          </div>
-        </div>
+        {actions ? (
+          <div className="ml-auto flex items-center gap-2">{actions}</div>
+        ) : null}
       </div>
-      <ul
-        ref={scrollerRef}
-        onScroll={updateEdges}
-        onKeyDown={onKeyDown}
-        onFocus={onFocus}
-        className="gutter gutter-scroll no-scrollbar flex snap-x gap-3 overflow-x-auto overscroll-x-contain pt-1 pb-4"
-      >
-        {children}
-      </ul>
+      <div ref={frameRef} className="group/rail relative">
+        <ul
+          ref={scrollerRef}
+          onScroll={updateEdges}
+          onKeyDown={onKeyDown}
+          onFocus={onFocus}
+          className="gutter gutter-scroll no-scrollbar flex snap-x gap-3 overflow-x-auto overscroll-x-contain pt-1 pb-4"
+        >
+          {children}
+        </ul>
+        <IconButton
+          label="Scroll left"
+          variant="overlay"
+          disabled={edges.start}
+          onClick={() => scrollByPage(-1)}
+          className={cn(
+            RAIL_ARROW,
+            "left-2 hover:[&_svg]:-translate-x-0.5 lg:left-3",
+          )}
+        >
+          <IconChevronLeft />
+        </IconButton>
+        <IconButton
+          label="Scroll right"
+          variant="overlay"
+          disabled={edges.end}
+          onClick={() => scrollByPage(1)}
+          className={cn(
+            RAIL_ARROW,
+            "right-2 hover:[&_svg]:translate-x-0.5 lg:right-3",
+          )}
+        >
+          <IconChevronRight />
+        </IconButton>
+      </div>
     </section>
   );
 }

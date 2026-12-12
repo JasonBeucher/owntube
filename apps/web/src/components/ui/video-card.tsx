@@ -103,6 +103,8 @@ export function VideoThumbnail({
 }) {
   return (
     <span
+      // A row's scroll arrows line up with the middle of this picture.
+      data-rail-media=""
       className={cn(
         "relative block overflow-hidden rounded-card bg-raised",
         orientation === "portrait" ? "aspect-[9/16]" : "aspect-video",
@@ -161,7 +163,6 @@ export function VideoCard({
   video,
   orientation = "landscape",
   meta,
-  reason,
   progress,
   actions,
   overlayAction,
@@ -173,8 +174,6 @@ export function VideoCard({
   orientation?: "landscape" | "portrait";
   /** One line under the title: channel, views, date. */
   meta?: string | null;
-  /** Why the video is shown, in the reason color. */
-  reason?: string | null;
   /** 0..1; draws a progress bar instead of the length. */
   progress?: number | null;
   actions?: ReactNode;
@@ -235,9 +234,6 @@ export function VideoCard({
           </span>
           {meta ? (
             <span className="truncate text-sm text-muted">{meta}</span>
-          ) : null}
-          {reason ? (
-            <span className="clamp-2 text-sm text-reason">{reason}</span>
           ) : null}
         </span>
       </Link>

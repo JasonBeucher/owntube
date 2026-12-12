@@ -18,9 +18,9 @@ import { formatRecommendationReason } from "@/lib/recommendation-reason";
 import { formatViews } from "@/lib/video-display";
 import type { UnifiedVideo } from "@/server/services/proxy.types";
 
-/** Card widths in a row: about four and a half 16:9 cards on a laptop. */
-const LANDSCAPE_ITEM = "w-[clamp(220px,21vw,320px)]";
-const PORTRAIT_ITEM = "w-[clamp(136px,12.5vw,200px)]";
+/** Card widths in a row: about three and a half 16:9 cards on a laptop. */
+const LANDSCAPE_ITEM = "w-[clamp(260px,26vw,400px)]";
+const PORTRAIT_ITEM = "w-[clamp(156px,15vw,240px)]";
 const CHANNEL_ITEM = "w-[clamp(168px,14vw,220px)]";
 
 const SKELETON_KEYS = ["a", "b", "c", "d", "e", "f", "g"] as const;
@@ -68,7 +68,7 @@ export function RailSkeleton({
 }
 
 /** What a card says under its title in each row. */
-export type CardMeta = "date" | "views" | "reason";
+export type CardMeta = "date" | "views";
 
 /** A row of 16:9 video cards with their option menus. */
 export function VideoRail({
@@ -117,10 +117,10 @@ export function FeedVideoCard({
   signedIn: boolean;
   recommended: boolean;
 }) {
-  const reason =
-    meta === "reason" && video.recommendationReason
-      ? formatRecommendationReason(video.recommendationReason)
-      : null;
+  // The reason a video was picked shows in its menu, not on the card.
+  const reason = video.recommendationReason
+    ? formatRecommendationReason(video.recommendationReason)
+    : null;
   const actionVideo = {
     videoId: video.videoId,
     title: video.title,
@@ -133,9 +133,8 @@ export function FeedVideoCard({
       video={video}
       meta={describeVideo(video, {
         views: meta === "views",
-        date: meta !== "views",
+        date: meta === "date",
       })}
-      reason={reason}
       overlayAction={signedIn ? <WatchLaterButton video={actionVideo} /> : null}
       actions={
         signedIn ? (

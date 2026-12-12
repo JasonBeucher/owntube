@@ -6,7 +6,7 @@ import { VideoCardSkeleton } from "@/components/ui/video-card";
 import type { UnifiedVideo } from "@/server/services/proxy.types";
 
 const GRID =
-  "grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-x-3 gap-y-8";
+  "grid grid-cols-[repeat(auto-fill,minmax(min(340px,100%),1fr))] gap-x-3 gap-y-8";
 const LOADING_KEYS = ["a", "b", "c", "d", "e", "f", "g", "h"] as const;
 
 /**
@@ -70,7 +70,7 @@ export function HomeMoreGrid({
           <li key={video.videoId}>
             <FeedVideoCard
               video={video}
-              meta="reason"
+              meta="date"
               signedIn={signedIn}
               recommended={recommended}
             />
