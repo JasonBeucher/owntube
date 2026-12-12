@@ -42,6 +42,7 @@ export function VideoThumbnailImage({
   variant = "default",
   loading = "lazy",
   fetchPriority = loading === "eager" ? "high" : undefined,
+  decoding = "async",
   className,
 }: {
   videoId: string;
@@ -50,6 +51,11 @@ export function VideoThumbnailImage({
   loading?: "lazy" | "eager";
   /** Defaults to high for an eager still, the browser's choice otherwise. */
   fetchPriority?: "high" | "low";
+  /**
+   * `async` may paint a frame before the still is decoded, leaving it empty
+   * for a moment; `sync` makes that frame wait for it.
+   */
+  decoding?: "async" | "sync";
   className?: string;
 }) {
   const src = thumbnailSource(url, videoId, variant);
@@ -61,7 +67,7 @@ export function VideoThumbnailImage({
       alt=""
       loading={loading}
       fetchPriority={fetchPriority}
-      decoding="async"
+      decoding={decoding}
       data-thumbnail-variant={variant === "short" ? "short" : undefined}
       onError={(event) => applyVideoThumbnailImgError(event.currentTarget)}
       className={cn("size-full object-cover", className)}

@@ -91,7 +91,9 @@ function FeatureSlide({
   const selected = place === "middle";
   // Every still loads with the page, the first one ahead of the others: the
   // carousel tops the page, and a loop copy must already show its picture
-  // when it comes into view rather than start loading it there.
+  // when it comes into view rather than start loading it there. They decode
+  // with the frame that shows them: the loop's jump lands on a slide that has
+  // long been out of view, which async decoding would paint empty at first.
   const fetchPriority = position === 0 && !copy ? "high" : "low";
   const actionVideo = {
     videoId: video.videoId,
@@ -128,6 +130,7 @@ function FeatureSlide({
             variant="hero"
             loading="eager"
             fetchPriority={fetchPriority}
+            decoding="sync"
             className="scale-110 opacity-60 blur-2xl"
           />
         </div>
@@ -143,6 +146,7 @@ function FeatureSlide({
             variant="hero"
             loading="eager"
             fetchPriority={fetchPriority}
+            decoding="sync"
           />
         </div>
         <div
