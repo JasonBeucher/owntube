@@ -51,11 +51,11 @@ export function VideoCardMenu({
             {...triggerProps}
             label="More options"
             variant={appearance === "hero" ? "glass" : "ghost"}
-            size={appearance === "hero" ? "lg" : "sm"}
-            shape={appearance === "hero" ? "square" : "round"}
+            size={appearance === "hero" ? "md" : "sm"}
             onPointerEnter={arm}
             onFocus={arm}
             className={cn(
+              appearance === "hero" && "md:size-12",
               appearance === "card" &&
                 "text-muted hover:text-fg [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-focus-within:opacity-100 [@media(hover:hover)]:group-hover:opacity-100",
             )}

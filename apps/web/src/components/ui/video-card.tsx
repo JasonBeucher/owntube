@@ -144,7 +144,8 @@ function ProgressBar({ progress }: { progress: number }) {
 /**
  * A video as a card: a 16:9 still with the title and meta under it, or a 9:16
  * still (Shorts) with them laid over it. The whole card is one link; `actions`
- * (a menu button) sits beside the title, outside the link.
+ * (a menu button) sits beside the title and `overlayAction` (a quick button)
+ * in the still's top corner, both outside the link.
  */
 export function VideoCard({
   href,
@@ -154,6 +155,7 @@ export function VideoCard({
   reason,
   progress,
   actions,
+  overlayAction,
   loading,
   className,
 }: {
@@ -167,6 +169,7 @@ export function VideoCard({
   /** 0..1; draws a progress bar instead of the length. */
   progress?: number | null;
   actions?: ReactNode;
+  overlayAction?: ReactNode;
   loading?: "lazy" | "eager";
   className?: string;
 }) {
@@ -218,7 +221,7 @@ export function VideoCard({
           )}
         </VideoThumbnail>
         <span className={cn("flex flex-col gap-1", actions && "pr-9")}>
-          <span className="clamp-2 text-md leading-snug font-semibold">
+          <span className="clamp-2 font-display text-md leading-snug font-semibold lg:text-[1.0625rem]">
             {video.title}
           </span>
           {meta ? (
@@ -229,6 +232,9 @@ export function VideoCard({
           ) : null}
         </span>
       </Link>
+      {overlayAction ? (
+        <div className="absolute top-2 right-2 z-10">{overlayAction}</div>
+      ) : null}
       {actions ? (
         // Level with the title: the still is 9/16 of the card's width tall.
         <div className="absolute top-[calc(56.25cqw+4px)] -right-1.5">

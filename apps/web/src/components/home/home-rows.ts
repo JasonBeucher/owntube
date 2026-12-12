@@ -5,9 +5,10 @@ import type { UnifiedVideo } from "@/server/services/proxy.types";
 
 /** Cards per row; the feed's remainder goes to the "More for you" grid. */
 export const HOME_ROW_LIMITS = {
+  featured: 6,
   continueWatching: 12,
   fromChannels: 16,
-  forYou: 6,
+  forYou: 16,
   shorts: 18,
   trending: 20,
 } as const;
@@ -73,6 +74,8 @@ export type HomeRowSources = {
 };
 
 export type HomeRows = {
+  /** The first picks of the feed, in the feature at the top. */
+  featured: UnifiedVideo[];
   continueWatching: ContinueWatchingItem[];
   fromChannels: UnifiedVideo[];
   forYou: UnifiedVideo[];
@@ -83,8 +86,10 @@ export type HomeRows = {
 };
 
 /**
- * Reserve unfinished videos first and keep the first screen of the feed
- * stable as subscriptions and trending arrive. Each video appears once.
+ * Splits the sources into the home rows. Videos left part-way are reserved
+ * first, so none is recommended again; then the feed fills the feature and
+ * "For you" before subscriptions and trending, which load later, so the first
+ * screen stays in place when they arrive. Each video appears once.
  */
 export function planHomeRows(sources: HomeRowSources): HomeRows {
   const claimed = new Set<string>();
@@ -106,12 +111,14 @@ export function planHomeRows(sources: HomeRowSources): HomeRows {
     sources.continueWatching,
     HOME_ROW_LIMITS.continueWatching,
   );
+  const featured = take(sources.feed, HOME_ROW_LIMITS.featured);
   const forYou = take(sources.feed, HOME_ROW_LIMITS.forYou);
   const fromChannels = take(sources.fromChannels, HOME_ROW_LIMITS.fromChannels);
   const shorts = take(sources.shorts, HOME_ROW_LIMITS.shorts);
   const trending = take(sources.trending, HOME_ROW_LIMITS.trending);
   const more = take(sources.feed);
   return {
+    featured,
     continueWatching,
     fromChannels,
     forYou,

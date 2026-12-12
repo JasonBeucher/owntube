@@ -1,11 +1,8 @@
 "use client";
 
-import { Barlow_Condensed } from "next/font/google";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { type ReactNode, useEffect, useState } from "react";
-import cinema from "@/components/cinema/cinema.module.css";
-import { CinemaHeader } from "@/components/cinema/cinema-header";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { SearchBox } from "@/components/search/search-box";
 import {
   AccountMenu,
@@ -19,6 +16,7 @@ import {
 } from "@/components/shell/nav-items";
 import { IconButton } from "@/components/ui/button";
 import {
+  IconClose,
   IconHome,
   IconHomeFilled,
   IconLibrary,
@@ -31,15 +29,21 @@ import { recordPathname } from "@/lib/in-app-navigation";
 import { cn } from "@/lib/utils";
 import { MiniPlayer } from "@/player/ui/mini-player";
 
-const display = Barlow_Condensed({
-  weight: "700",
-  subsets: ["latin"],
-  variable: "--cinema-title",
-});
-
 /** Routes whose top artwork runs under a transparent header. */
 function hasHeroUnderHeader(pathname: string): boolean {
   return pathname.startsWith("/channel/");
+}
+
+/** `/` opens the search from anywhere but a field, a menu or a dialog. */
+function isSearchShortcut(event: KeyboardEvent): boolean {
+  if (event.key !== "/" || event.defaultPrevented) return false;
+  if (event.metaKey || event.ctrlKey || event.altKey) return false;
+  const target = event.target;
+  return !(
+    target instanceof HTMLElement &&
+    (target.isContentEditable ||
+      target.closest("input, textarea, select, dialog, [popover]"))
+  );
 }
 
 function NavIcon({ item, active }: { item: NavItem; active: boolean }) {
@@ -66,6 +70,154 @@ function useScrolledPastTop(): boolean {
   return scrolled;
 }
 
+const CAPSULE_ITEM =
+  "inline-flex h-9 items-center justify-center rounded-full px-3 text-sm font-semibold transition-colors lg:px-3.5";
+
+/**
+ * The navigation capsule of wider screens: the main sections, then a search
+ * button that turns the capsule into the search field. `/` opens it; Escape,
+ * the close button, a search or a new page close it.
+ */
+function NavCapsule({
+  items,
+  pathname,
+}: {
+  items: readonly NavItem[];
+  pathname: string;
+}) {
+  // The path the search was opened on: going to another page closes it.
+  const [searchPath, setSearchPath] = useState<string | null>(null);
+  const searching = searchPath === pathname;
+  const triggerRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    function openOnShortcut(event: KeyboardEvent) {
+      if (!isSearchShortcut(event) || !triggerRef.current?.offsetWidth) return;
+      event.preventDefault();
+      setSearchPath(pathname);
+    }
+    window.addEventListener("keydown", openOnShortcut);
+    return () => window.removeEventListener("keydown", openOnShortcut);
+  }, [pathname]);
+
+  function closeSearch() {
+    setSearchPath(null);
+    requestAnimationFrame(() => triggerRef.current?.focus());
+  }
+
+  if (searching) {
+    return (
+      // biome-ignore lint/a11y/noStaticElementInteractions: Escape bubbling from the field closes the search; the field keeps its own keys.
+      <div
+        className="capsule flex w-[min(560px,46vw)] items-center rounded-full"
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && !event.defaultPrevented) closeSearch();
+        }}
+      >
+        <IconButton label="Close search" onClick={closeSearch}>
+          <IconClose size={18} />
+        </IconButton>
+        <SearchBox
+          autoFocus
+          onSearch={() => setSearchPath(null)}
+          className="min-w-0 flex-1"
+        />
+      </div>
+    );
+  }
+
+  return (
+    <nav
+      aria-label="Main"
+      className="capsule flex items-center gap-0.5 rounded-full p-1"
+    >
+      {items.map((item) => {
+        const active = isNavItemActive(item.href, pathname);
+        return (
+          <Link
+            key={item.href}
+            href={item.href}
+            aria-current={active ? "page" : undefined}
+            className={cn(
+              CAPSULE_ITEM,
+              active
+                ? "bg-raised-hover text-fg"
+                : "text-fg-2 hover:bg-raised-hover hover:text-fg",
+            )}
+          >
+            {item.label}
+          </Link>
+        );
+      })}
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-label="Search"
+        aria-keyshortcuts="/"
+        title="Search (/)"
+        onClick={() => setSearchPath(pathname)}
+        className={cn(
+          CAPSULE_ITEM,
+          "w-10 px-0 text-fg-2 hover:bg-raised-hover hover:text-fg",
+        )}
+      >
+        <IconSearch size={19} />
+      </button>
+    </nav>
+  );
+}
+
+/** The same sections as a floating capsule at the bottom of phone screens. */
+function PhoneCapsule({
+  items,
+  pathname,
+  className,
+}: {
+  items: readonly NavItem[];
+  pathname: string;
+  className?: string;
+}) {
+  const searchActive = pathname === "/search";
+  return (
+    <nav
+      aria-label="Main"
+      className={cn(
+        "capsule fixed bottom-[calc(10px+env(safe-area-inset-bottom))] left-1/2 z-40 flex w-[min(360px,calc(100%-32px))] -translate-x-1/2 justify-between rounded-full p-1 md:hidden",
+        className,
+      )}
+    >
+      {items.map((item) => {
+        const active = isNavItemActive(item.href, pathname);
+        return (
+          <Link
+            key={item.href}
+            href={item.href}
+            aria-label={item.label}
+            aria-current={active ? "page" : undefined}
+            className={cn(
+              "grid h-11 min-w-11 flex-1 place-items-center rounded-full transition-colors",
+              active ? "bg-raised-hover text-fg" : "text-fg-2",
+            )}
+          >
+            <NavIcon item={item} active={active} />
+          </Link>
+        );
+      })}
+      <Link
+        href="/search"
+        aria-label="Search"
+        aria-current={searchActive ? "page" : undefined}
+        className={cn(
+          "grid h-11 min-w-11 flex-1 place-items-center rounded-full transition-colors",
+          searchActive ? "bg-raised-hover text-fg" : "text-fg-2",
+        )}
+      >
+        <IconSearch size={22} />
+      </Link>
+    </nav>
+  );
+}
+
 export function AppShell({
   account,
   children,
@@ -75,9 +227,9 @@ export function AppShell({
 }) {
   const pathname = usePathname();
   const scrolled = useScrolledPastTop();
-  const transparentHeader = hasHeroUnderHeader(pathname) && !scrolled;
+  const heroUnderHeader = hasHeroUnderHeader(pathname);
+  const transparentHeader = heroUnderHeader && !scrolled;
   const navItems = NAV_ITEMS.filter((item) => account || !item.requiresAccount);
-  const isHome = pathname === "/";
   const isShorts = pathname === "/shorts";
   const isWatch = pathname.startsWith("/watch/");
 
@@ -85,18 +237,6 @@ export function AppShell({
     recordPathname(pathname);
   }, [pathname]);
 
-  if (isHome)
-    return (
-      <div className={`${cinema.screen} ${display.variable}`}>
-        <a className={cinema.skip} href="#main">
-          Skip to content
-        </a>
-        <CinemaHeader account={account} />
-        <main id="main">{children}</main>
-        <MiniPlayer aboveTabBar />
-        <Toaster />
-      </div>
-    );
   return (
     <div className="min-h-dvh">
       <a
@@ -108,53 +248,23 @@ export function AppShell({
 
       <header
         className={cn(
-          "fixed inset-x-0 top-0 z-40 transition-colors duration-200",
+          "fixed inset-x-0 top-0 z-40 border-b transition-colors duration-200",
           transparentHeader
-            ? "bg-gradient-to-b from-[rgb(var(--scrim)/0.7)] to-transparent text-white"
-            : "border-b border-line bg-bg/92 backdrop-blur-md",
+            ? "border-transparent bg-gradient-to-b from-[rgb(var(--scrim)/0.7)] to-transparent text-white"
+            : scrolled
+              ? "border-line bg-bg/90 backdrop-blur-md"
+              : "border-transparent",
           // The watch page player and the Shorts page run edge to edge with
           // their own back button.
           (isWatch || isShorts) && "hidden",
         )}
       >
-        <div className="gutter flex h-14 items-center gap-6 md:h-[72px] lg:gap-9">
-          <BrandLogo markSize={28} />
-          <nav
-            aria-label="Main"
-            className="hidden items-center gap-6 text-md font-medium md:flex"
-          >
-            {navItems.map((item) => {
-              const active = isNavItemActive(item.href, pathname);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  aria-current={active ? "page" : undefined}
-                  className={cn(
-                    "relative py-2 transition-colors after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full",
-                    active
-                      ? "font-bold after:bg-current"
-                      : transparentHeader
-                        ? "text-white/80 hover:text-white"
-                        : "text-fg-2 hover:text-fg",
-                  )}
-                >
-                  {item.label}
-                </Link>
-              );
-            })}
-          </nav>
-          <div className="ml-auto flex items-center gap-2">
-            <SearchBox className="hidden w-[min(380px,32vw)] lg:block" />
-            <IconButton
-              asChild
-              label="Search"
-              className={cn("lg:hidden", transparentHeader && "text-white")}
-            >
-              <Link href="/search">
-                <IconSearch size={22} />
-              </Link>
-            </IconButton>
+        <div className="gutter grid h-14 grid-cols-[1fr_auto] items-center gap-4 md:h-[72px] md:grid-cols-[1fr_auto_1fr]">
+          <BrandLogo markSize={28} className="justify-self-start" />
+          <div className="hidden md:block">
+            <NavCapsule items={navItems} pathname={pathname} />
+          </div>
+          <div className="justify-self-end">
             <AccountMenu account={account} />
           </div>
         </div>
@@ -163,10 +273,8 @@ export function AppShell({
       <main
         id="main"
         className={cn(
-          "pb-[calc(72px+env(safe-area-inset-bottom))] md:pb-16",
-          hasHeroUnderHeader(pathname) || isWatch
-            ? "pt-0"
-            : "pt-14 md:pt-[72px]",
+          "pb-[calc(88px+env(safe-area-inset-bottom))] md:pb-16",
+          heroUnderHeader || isWatch ? "pt-0" : "pt-14 md:pt-[72px]",
           isShorts && "max-md:pt-0",
           isWatch && "max-md:pb-6",
         )}
@@ -176,31 +284,11 @@ export function AppShell({
 
       <MiniPlayer aboveTabBar={!isWatch} />
 
-      <nav
-        aria-label="Main"
-        className={cn(
-          "fixed inset-x-0 bottom-0 z-40 flex border-t border-line bg-bg/95 px-2 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden",
-          isWatch && "hidden",
-        )}
-      >
-        {navItems.map((item) => {
-          const active = isNavItemActive(item.href, pathname);
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              aria-current={active ? "page" : undefined}
-              className={cn(
-                "flex min-h-14 flex-1 flex-col items-center justify-center gap-1 text-[11px] font-semibold",
-                active ? "text-fg" : "text-muted",
-              )}
-            >
-              <NavIcon item={item} active={active} />
-              {item.shortLabel}
-            </Link>
-          );
-        })}
-      </nav>
+      <PhoneCapsule
+        items={navItems}
+        pathname={pathname}
+        className={isWatch ? "hidden" : undefined}
+      />
 
       <Toaster />
     </div>

@@ -42,7 +42,7 @@ function MiniProgress({ engine }: { engine: PlayerEngine }) {
 
 /**
  * The main player once the viewer leaves the watch page: a floating card on
- * desktop, a bar above the tab bar on phones. Same `<video>`, moved here by
+ * desktop, a bar above the navigation capsule on phones. Same `<video>`, moved here by
  * the engine, so playback never restarts.
  */
 export function MiniPlayer({ aboveTabBar }: { aboveTabBar: boolean }) {
@@ -77,7 +77,7 @@ export function MiniPlayer({ aboveTabBar }: { aboveTabBar: boolean }) {
           "fixed z-50 overflow-hidden border border-line bg-surface/95 text-fg shadow-float backdrop-blur-md",
           "max-md:inset-x-2 max-md:flex max-md:h-16 max-md:items-center max-md:rounded-card",
           aboveTabBar
-            ? "max-md:bottom-[calc(65px+env(safe-area-inset-bottom))]"
+            ? "max-md:bottom-[calc(74px+env(safe-area-inset-bottom))]"
             : "max-md:bottom-[calc(8px+env(safe-area-inset-bottom))]",
           "md:right-6 md:bottom-6 md:w-[360px] md:rounded-panel lg:w-[400px]",
         )}

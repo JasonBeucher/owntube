@@ -6,59 +6,68 @@
  */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
+/*
+ * Night blue: the page starts lighter at the top (`--bg-top`) and settles on
+ * `--bg`. `--glass` is the frosted capsule of the navigation.
+ */
 :root,
 [data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0a0c11;
-  --surface: #141821;
-  --raised: #1c2130;
-  --raised-hover: #262c3a;
-  --line: #262c3a;
-  --outline: #3a4150;
-  --fg: #f5f6f8;
-  --fg-2: #dde1e8;
-  --muted: #a9b0be;
-  --accent: #4f95f2;
-  --accent-fg: #0a0c11;
-  --reason: #8fc0fa;
-  --badge: #64a8f7;
-  --badge-fg: #0a0c11;
+  --bg: #0a0e1b;
+  --bg-top: #171f37;
+  --surface: #111729;
+  --raised: #1b2339;
+  --raised-hover: #29344f;
+  --line: #252e47;
+  --outline: #3b4766;
+  --fg: #f4f6fd;
+  --fg-2: #d6dcec;
+  --muted: #aab5cd;
+  --accent: #86b4ff;
+  --accent-fg: #0a0e1b;
+  --reason: #a9c7ff;
+  --badge: #86b4ff;
+  --badge-fg: #0a0e1b;
   --live: #f0645a;
   --ok: #4cc38a;
   --warn: #f5b041;
-  --inverse: #f5f6f8;
-  --inverse-fg: #0a0c11;
-  --scrim: 10 12 17;
+  --inverse: #f4f6fd;
+  --inverse-fg: #0a0e1b;
+  --glass: #151c30e8;
+  --scrim: 7 11 24;
   --shadow: 0 12px 30px rgb(0 0 0 / 0.5);
 }
 
 [data-theme="light"] {
   color-scheme: light;
-  --bg: #f6f7f9;
-  --surface: #ffffff;
-  --raised: #eef0f4;
-  --raised-hover: #e2e6ec;
-  --line: #dde1e8;
-  --outline: #b8becb;
-  --fg: #0e1118;
-  --fg-2: #3a4150;
-  --muted: #5b6372;
-  --accent: #1f63d1;
+  --bg: #eff2f8;
+  --bg-top: #dfe5f2;
+  --surface: #f9fbff;
+  --raised: #e2e8f4;
+  --raised-hover: #d5ddf0;
+  --line: #d2d9e7;
+  --outline: #a9b4ca;
+  --fg: #151d31;
+  --fg-2: #2e3a55;
+  --muted: #485570;
+  --accent: #2b5fd9;
   --accent-fg: #ffffff;
-  --reason: #1f55b5;
-  --badge: #1f63d1;
+  --reason: #2452bd;
+  --badge: #2b5fd9;
   --badge-fg: #ffffff;
   --live: #c8372d;
   --ok: #1e8a57;
   --warn: #a8650b;
-  --inverse: #0e1118;
+  --inverse: #151d31;
   --inverse-fg: #ffffff;
-  --scrim: 14 17 24;
-  --shadow: 0 12px 30px rgb(14 17 24 / 0.18);
+  --glass: #f4f7ffeb;
+  --scrim: 10 14 27;
+  --shadow: 0 12px 30px rgb(21 29 49 / 0.16);
 }
 
 @theme inline {
   --color-bg: var(--bg);
+  --color-bg-top: var(--bg-top);
   --color-surface: var(--surface);
   --color-raised: var(--raised);
   --color-raised-hover: var(--raised-hover);
@@ -80,14 +89,17 @@
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-display:
     var(--font-inter-tight), var(--font-inter), ui-sans-serif, sans-serif;
+  --font-poster:
+    var(--font-barlow-condensed), var(--font-inter-tight), ui-sans-serif,
+    sans-serif;
   --font-pixel: var(--font-pixelify), ui-monospace, monospace;
   --shadow-float: var(--shadow);
 }
 
 @theme {
   --radius-badge: 4px;
-  --radius-card: 8px;
-  --radius-panel: 12px;
+  --radius-card: 10px;
+  --radius-panel: 16px;
   --radius-bar: 18px;
   --text-hero: 4rem;
   --text-hero--line-height: 0.95;
@@ -112,7 +124,12 @@
   }
 
   body {
-    background: var(--bg);
+    background: linear-gradient(
+        to bottom,
+        var(--bg-top),
+        var(--bg) min(74vw, 720px)
+      )
+      var(--bg);
     color: var(--fg);
     font-family: var(--font-sans);
     font-size: var(--text-md);
@@ -158,6 +175,17 @@
   @media (width >= 64rem) {
     scroll-padding-inline: 3rem;
   }
+}
+
+/* The navigation capsule: frosted, in the page's theme. */
+@utility capsule {
+  border: 1px solid color-mix(in srgb, var(--fg) 16%, transparent);
+  background: var(--glass);
+  box-shadow:
+    inset 0 1px 2px rgb(255 255 255 / 0.06),
+    0 6px 20px rgb(0 0 0 / 0.14);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
 }
 
 /* Frosted control surface over video or artwork. */

@@ -1,10 +1,10 @@
 export type ThemePreference = "system" | "light" | "dark";
 export type ResolvedTheme = "light" | "dark";
 
-/** Page background per theme, used for the browser chrome (`theme-color`). */
+/** Top of the page per theme (`--bg-top`), for the browser chrome (`theme-color`). */
 export const THEME_BACKGROUND: Record<ResolvedTheme, string> = {
-  dark: "#0A0C11",
-  light: "#F6F7F9",
+  dark: "#171F37",
+  light: "#DFE5F2",
 };
 
 /**

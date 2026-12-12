@@ -1,5 +1,10 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, Inter_Tight, Pixelify_Sans } from "next/font/google";
+import {
+  Barlow_Condensed,
+  Inter,
+  Inter_Tight,
+  Pixelify_Sans,
+} from "next/font/google";
 import type { ReactNode } from "react";
 import { Providers } from "@/app/providers";
 import { AppShell } from "@/components/shell/app-shell";
@@ -23,6 +28,13 @@ const interTight = Inter_Tight({
   variable: "--font-inter-tight",
   subsets: ["latin"],
   weight: ["600", "700", "800"],
+});
+
+/** Billboard titles only: the home feature and the channel name. */
+const barlowCondensed = Barlow_Condensed({
+  variable: "--font-barlow-condensed",
+  subsets: ["latin"],
+  weight: ["700"],
 });
 
 const pixelifySans = Pixelify_Sans({
@@ -84,7 +96,7 @@ export default async function RootLayout({
       suppressHydrationWarning
       data-theme={preference === "system" ? "dark" : preference}
       data-theme-preference={preference}
-      className={`${inter.variable} ${interTight.variable} ${pixelifySans.variable}`}
+      className={`${inter.variable} ${interTight.variable} ${barlowCondensed.variable} ${pixelifySans.variable}`}
     >
       <head>
         <script

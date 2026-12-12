@@ -107,8 +107,8 @@ export default async function SearchPage({ searchParams }: SearchPageProps) {
 
   return (
     <div className="gutter flex flex-col gap-6 pt-6 pb-10 lg:gap-8 lg:pt-9">
-      {/* Below `lg` the header only has a search button. */}
-      <SearchBox className="lg:hidden" />
+      {/* The header only has a search button: the field keeps the query here. */}
+      <SearchBox className="w-full max-w-2xl" />
       <SearchTitle>Results for “{q}”</SearchTitle>
       <Suspense
         key={q}

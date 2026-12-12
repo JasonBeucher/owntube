@@ -55,12 +55,23 @@ const resume = (
   );
 
 describe("planHomeRows", () => {
-  it("keeps the first six picks visible when subscriptions arrive", () => {
+  it("fills the feature, then For you, then the grid from the feed", () => {
     const feed = videos("f", 30);
-    const rows = planHomeRows(sources({ feed, fromChannels: videos("f", 8) }));
-    expect(ids(rows.forYou)).toEqual(ids(feed.slice(0, 6)));
-    expect(ids(rows.fromChannels)).toEqual(["f7", "f8"]);
-    expect(ids(rows.more)).toEqual(ids(feed.slice(8)));
+    const rows = planHomeRows(sources({ feed }));
+    expect(ids(rows.featured)).toEqual(ids(feed.slice(0, 6)));
+    expect(ids(rows.forYou)).toEqual(ids(feed.slice(6, 22)));
+    expect(ids(rows.more)).toEqual(ids(feed.slice(22)));
+  });
+
+  it("keeps the feed's first screen in place when subscriptions arrive", () => {
+    const feed = videos("f", 30);
+    const before = planHomeRows(sources({ feed }));
+    const after = planHomeRows(
+      sources({ feed, fromChannels: [video("f2"), video("c1"), video("f9")] }),
+    );
+    expect(after.featured).toEqual(before.featured);
+    expect(after.forYou).toEqual(before.forYou);
+    expect(ids(after.fromChannels)).toEqual(["c1"]);
   });
 
   it("keeps short feeds together even when sources overlap", () => {
@@ -68,7 +79,8 @@ describe("planHomeRows", () => {
     const rows = planHomeRows(
       sources({ feed: [...feed, ...feed], trending: feed }),
     );
-    expect(rows.forYou).toEqual(feed);
+    expect(rows.featured).toEqual(feed);
+    expect(rows.forYou).toEqual([]);
     expect(rows.trending).toEqual([]);
     expect(rows.more).toEqual([]);
   });
@@ -83,20 +95,20 @@ describe("planHomeRows", () => {
       }),
     );
     expect(ids(rows.fromChannels)).toEqual(["x"]);
-    expect(ids(rows.forYou)).toEqual(["a", "b", "c", "d", "e"]);
+    expect(ids(rows.featured)).toEqual(["a", "b", "c", "d", "e"]);
     expect(ids(rows.shorts)).toEqual(["s1"]);
     expect(ids(rows.trending)).toEqual(["y"]);
     expect(rows.more).toEqual([]);
   });
 
   it("keeps the grid free of what the rows above already show", () => {
-    const feed = videos("f", 20);
+    const feed = videos("f", 30);
     const rows = planHomeRows(
-      sources({ feed, trending: [video("f18"), video("t1")] }),
+      sources({ feed, trending: [video("f25"), video("t1")] }),
     );
-    expect(ids(rows.trending)).toEqual(["f18", "t1"]);
+    expect(ids(rows.trending)).toEqual(["f25", "t1"]);
     expect(rows.more).toEqual(
-      feed.slice(6).filter((video) => video.videoId !== "f18"),
+      feed.slice(22).filter((video) => video.videoId !== "f25"),
     );
   });
 
@@ -104,17 +116,20 @@ describe("planHomeRows", () => {
     const rows = planHomeRows(
       sources({ feed: [video("a"), video("b"), video("a"), video("c")] }),
     );
-    expect(ids(rows.forYou)).toEqual(["a", "b", "c"]);
+    expect(ids(rows.featured)).toEqual(["a", "b", "c"]);
   });
 
   it("caps every row", () => {
     const rows = planHomeRows(
       sources({
+        feed: videos("f", 60),
         fromChannels: videos("c", 40),
         shorts: videos("s", 40),
         trending: videos("t", 40),
       }),
     );
+    expect(rows.featured).toHaveLength(HOME_ROW_LIMITS.featured);
+    expect(rows.forYou).toHaveLength(HOME_ROW_LIMITS.forYou);
     expect(rows.fromChannels).toHaveLength(HOME_ROW_LIMITS.fromChannels);
     expect(rows.shorts).toHaveLength(HOME_ROW_LIMITS.shorts);
     expect(rows.trending).toHaveLength(HOME_ROW_LIMITS.trending);
@@ -132,7 +147,7 @@ describe("planHomeRows", () => {
       }),
     );
     expect(ids(rows.continueWatching)).toEqual(["w1"]);
-    expect(ids(rows.forYou)).toEqual(["h"]);
+    expect(ids(rows.featured)).toEqual(["h"]);
   });
 });
 

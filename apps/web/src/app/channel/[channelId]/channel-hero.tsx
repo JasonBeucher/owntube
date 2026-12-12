@@ -132,7 +132,7 @@ export function ChannelHero({
           />
           <h1
             id="channel-name"
-            className="line-clamp-2 min-w-0 font-display text-[1.875rem] leading-none font-extrabold tracking-[-0.02em] text-balance break-words md:text-[clamp(2.5rem,3.9vw,3.5rem)] md:tracking-[-0.03em]"
+            className="line-clamp-2 min-w-0 font-poster text-[2.25rem] leading-none font-bold text-balance break-words md:text-[clamp(3rem,4.6vw,4.25rem)]"
           >
             {name}
           </h1>

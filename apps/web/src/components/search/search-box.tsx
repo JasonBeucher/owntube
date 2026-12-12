@@ -31,12 +31,13 @@ const MAX_SUGGESTIONS = 8;
 export function SearchBox({
   initialQuery = "",
   autoFocus = false,
-  shortcut = false,
+  onSearch,
   className,
 }: {
   initialQuery?: string;
   autoFocus?: boolean;
-  shortcut?: boolean;
+  /** Called once a search is submitted, before the results page opens. */
+  onSearch?: () => void;
   className?: string;
 }) {
   const router = useRouter();
@@ -62,32 +63,6 @@ export function SearchBox({
   useEffect(() => {
     setQuery(presetQuery);
   }, [presetQuery]);
-
-  useEffect(() => {
-    if (!shortcut) return;
-    function focusSearch(event: globalThis.KeyboardEvent) {
-      if (
-        event.key !== "/" ||
-        event.metaKey ||
-        event.ctrlKey ||
-        event.altKey ||
-        event.defaultPrevented
-      )
-        return;
-      if (
-        event.target instanceof HTMLElement &&
-        (event.target.isContentEditable ||
-          event.target.closest("input,textarea,select,dialog"))
-      )
-        return;
-      const field = inputRef.current;
-      if (!field?.offsetWidth) return;
-      event.preventDefault();
-      field.focus();
-    }
-    window.addEventListener("keydown", focusSearch);
-    return () => window.removeEventListener("keydown", focusSearch);
-  }, [shortcut]);
 
   const upstream = trpc.search.suggestions.useQuery(
     { q: deferredQuery },
@@ -126,6 +101,7 @@ export function SearchBox({
     setOpen(false);
     setActiveIndex(-1);
     inputRef.current?.blur();
+    onSearch?.();
     router.push(`/search?q=${encodeURIComponent(trimmed)}`);
   }
 
@@ -173,8 +149,7 @@ export function SearchBox({
             autoComplete="off"
             enterKeyHint="search"
             placeholder="Search videos and channels"
-            aria-label={shortcut ? "Global search" : "Search"}
-            aria-keyshortcuts={shortcut ? "/" : undefined}
+            aria-label="Search"
             role="combobox"
             aria-autocomplete="list"
             aria-expanded={showList}
@@ -194,11 +169,6 @@ export function SearchBox({
             onKeyDown={onKeyDown}
             className="h-full min-w-0 flex-1 bg-transparent text-md text-fg placeholder:text-muted focus:outline-none [&::-webkit-search-cancel-button]:hidden"
           />
-          {shortcut && !query ? (
-            <kbd className="grid size-6 place-items-center rounded-md border border-line bg-surface font-sans text-sm text-muted">
-              /
-            </kbd>
-          ) : null}
           {query ? (
             <button
               type="button"

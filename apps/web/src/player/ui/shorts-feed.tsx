@@ -309,7 +309,7 @@ export function ShortsFeed({
   }
 
   return (
-    <div className="fixed inset-x-0 top-0 bottom-[calc(57px+env(safe-area-inset-bottom))] bg-bg text-fg md:bottom-0">
+    <div className="fixed inset-x-0 top-0 bottom-[calc(74px+env(safe-area-inset-bottom))] bg-bg text-fg md:bottom-0">
       {body}
 
       <div className="absolute top-7 left-12 hidden items-center gap-3.5 md:flex">
