@@ -75,6 +75,17 @@ CHAPTERS
       { startSeconds: 90, title: "Main topic" },
     ]);
   });
+
+  it("parses chapters with a colon or bar separator, French spacing included", () => {
+    const description =
+      "0:00 : Introduction\n0:50 : Pourquoi j'adore\n2:10 | Le prix\n1:02:03: Fin";
+    expect(parseChaptersFromDescription(description)).toEqual([
+      { startSeconds: 0, title: "Introduction" },
+      { startSeconds: 50, title: "Pourquoi j'adore" },
+      { startSeconds: 130, title: "Le prix" },
+      { startSeconds: 3723, title: "Fin" },
+    ]);
+  });
 });
 
 describe("chapterIndexAt", () => {

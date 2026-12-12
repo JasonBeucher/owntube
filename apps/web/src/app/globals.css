@@ -275,6 +275,37 @@
   animation: ot-countdown-ring linear forwards;
 }
 
+/* The player's centre flash after play, pause or a volume change. */
+@keyframes ot-bezel {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+}
+
+@utility animate-bezel {
+  animation: ot-bezel 600ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Arrows of the seek and 2× indicators light up in turn; delays are set inline. */
+@keyframes ot-arrow-run {
+  0%,
+  100% {
+    opacity: 0.3;
+  }
+  35% {
+    opacity: 1;
+  }
+}
+
+@utility animate-arrow-run {
+  animation: ot-arrow-run 840ms ease-in-out infinite;
+}
+
 @utility animate-fade-in {
   animation: ot-fade-in 180ms ease-out both;
 }

@@ -66,40 +66,6 @@ export const IconReplay = (p: IconProps) => (
     <path d="M3 4v5h5" />
   </StrokeIcon>
 );
-export const IconBack10 = (p: IconProps) => (
-  <StrokeIcon {...p}>
-    <path d="M4 12a8 8 0 1 0 2.4-5.7" />
-    <path d="M4 4v4h4" />
-    <text
-      x="12"
-      y="15.5"
-      fontSize="8"
-      fontWeight="700"
-      textAnchor="middle"
-      fill="currentColor"
-      stroke="none"
-    >
-      10
-    </text>
-  </StrokeIcon>
-);
-export const IconForward10 = (p: IconProps) => (
-  <StrokeIcon {...p}>
-    <path d="M20 12a8 8 0 1 1-2.4-5.7" />
-    <path d="M20 4v4h-4" />
-    <text
-      x="12"
-      y="15.5"
-      fontSize="8"
-      fontWeight="700"
-      textAnchor="middle"
-      fill="currentColor"
-      stroke="none"
-    >
-      10
-    </text>
-  </StrokeIcon>
-);
 export const IconNext = (p: IconProps) => (
   <FillIcon {...p}>
     <path d="M5 5.5v13a1 1 0 0 0 1.55.83L16 13v5.5h2v-13h-2V11L6.55 4.67A1 1 0 0 0 5 5.5Z" />
@@ -112,48 +78,15 @@ export const IconVolume = (p: IconProps) => (
     <path d="M18.5 6.5a7.5 7.5 0 0 1 0 11" />
   </StrokeIcon>
 );
-export const IconVolumeLow = (p: IconProps) => (
-  <StrokeIcon {...p}>
-    <path d="M4 9.5h3.5L12 5v14l-4.5-4.5H4z" />
-    <path d="M16 9a4 4 0 0 1 0 6" />
-  </StrokeIcon>
-);
 export const IconMuted = (p: IconProps) => (
   <StrokeIcon {...p}>
     <path d="M4 9.5h3.5L12 5v14l-4.5-4.5H4z" />
     <path d="M16 9.5l5 5M21 9.5l-5 5" />
   </StrokeIcon>
 );
-export const IconFullscreen = (p: IconProps) => (
-  <StrokeIcon {...p}>
-    <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
-  </StrokeIcon>
-);
-export const IconExitFullscreen = (p: IconProps) => (
-  <StrokeIcon {...p}>
-    <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />
-  </StrokeIcon>
-);
 export const IconExpand = (p: IconProps) => (
   <StrokeIcon {...p}>
     <path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7" />
-  </StrokeIcon>
-);
-export const IconTheater = (p: IconProps) => (
-  <StrokeIcon {...p}>
-    <rect x="2.5" y="6" width="19" height="12" rx="2" />
-  </StrokeIcon>
-);
-export const IconPip = (p: IconProps) => (
-  <StrokeIcon {...p}>
-    <rect x="3" y="5" width="18" height="14" rx="2" />
-    <rect x="12" y="12" width="7" height="5" rx="1" fill="currentColor" />
-  </StrokeIcon>
-);
-export const IconCaptions = (p: IconProps) => (
-  <StrokeIcon {...p}>
-    <rect x="3" y="5" width="18" height="14" rx="2" />
-    <path d="M10.5 10.5a2 2 0 1 0 0 3M16.5 10.5a2 2 0 1 0 0 3" />
   </StrokeIcon>
 );
 export const IconSettings = (p: IconProps) => (

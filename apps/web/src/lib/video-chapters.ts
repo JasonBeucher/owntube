@@ -9,7 +9,7 @@ export type VideoChapter = {
 };
 
 const CHAPTER_LINE_REGEX =
-  /(?:^|\s)(\d{1,2}):([0-5]\d)(?::([0-5]\d))?(?:\s*[-–—]\s*|\s+)(.+?)\s*$/;
+  /(?:^|\s)(\d{1,2}):([0-5]\d)(?::([0-5]\d))?(?:\s*[-–—:|]\s*|\s+)(.+?)\s*$/;
 
 function normalizeChapterLine(line: string): string {
   return line.replace(/^[-•*▪►]\s+/, "").trim();

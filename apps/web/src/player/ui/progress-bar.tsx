@@ -15,9 +15,6 @@ import type { PlayerEngine } from "@/player/engine/create-player-engine";
 import { usePlayerState } from "@/player/react/player-context";
 import { StoryboardFrame } from "@/player/ui/storyboard-frame";
 
-/** Space between chapter segments, as in the design. */
-const CHAPTER_GAP_PX = 4;
-
 type Segment = { start: number; end: number; title: string | null };
 
 function chapterSegments(
@@ -35,9 +32,6 @@ function chapterSegments(
   }));
 }
 
-/** Width of the storyboard frame shown over the seek bar. */
-const THUMB_WIDTH = 176;
-
 /** Chapter title at a time, for the control bar and the hover label. */
 export function chapterAt(
   chapters: readonly VideoChapter[],
@@ -51,46 +45,57 @@ export function chapterAt(
   return title;
 }
 
+/** Width of the storyboard frame over the bar, as on YouTube. */
+const FRAME_WIDTH = { bar: 172, line: 150 } as const;
+
 /**
- * `bar` sits in the glass control bar; `line` is the phone layout's thin
- * accent line along the bottom edge, with a taller invisible touch area.
+ * `bar` runs along the top of the watch player's controls: a thin line that
+ * thickens under the pointer, the hovered chapter thicker still. `line`
+ * lies on the bottom edge of the picture, on phones and in Shorts.
  */
 const LOOKS = {
   bar: {
-    root: "relative h-[18px]",
-    track: "top-[7px] h-1 group-hover/seek:top-[6px] group-hover/seek:h-1.5",
-    segment: "rounded-full bg-white/25",
+    root: "relative h-5",
+    track:
+      "bottom-[7px] h-[5px] scale-y-[0.6] group-hover/seek:scale-y-100 group-data-[scrubbing]/seek:scale-y-100",
+    gap: 2,
+    segment: "bg-white/25",
+    segmentHover: "scale-y-[1.5]",
     buffered: "bg-white/35",
-    played: "bg-white",
-    marker: "top-[7px] h-1 group-hover/seek:top-[6px] group-hover/seek:h-1.5",
-    thumb: "top-[1px] size-4 bg-white",
-    label: "bottom-6",
-    gap: CHAPTER_GAP_PX,
+    hover: "bg-white/45",
+    played: "bg-accent",
+    thumb: "bottom-[3px] size-[13px] bg-accent",
+    tip: "bottom-[calc(100%+4px)]",
   },
   line: {
     root: "pointer-events-auto absolute inset-x-0 bottom-0 h-6",
     track: "bottom-0 h-[3px]",
-    segment: "bg-white/30",
-    buffered: "bg-white/45",
-    played: "bg-accent",
-    marker: "bottom-0 h-[3px]",
-    thumb: "-bottom-[5.5px] size-3.5 bg-accent",
-    label: "bottom-8",
     gap: 2,
+    segment: "bg-white/30",
+    segmentHover: "",
+    buffered: "bg-white/45",
+    hover: "",
+    played: "bg-accent",
+    thumb: "-bottom-[5.5px] size-3.5 bg-accent",
+    tip: "bottom-8",
   },
 } as const;
 
 /**
  * The seek bar: chapters as separate segments, buffered range, SponsorBlock
- * spans and a thumb. Dragging scrubs without seeking until release; the
- * keyboard moves by 5 s (arrows) or 10 % (Page keys).
+ * spans and a thumb. Dragging scrubs without seeking until release, with
+ * the storyboard frame and the chapter under the pointer; the keyboard
+ * moves by 5 s (arrows) or 10 % (Page keys).
  */
 export function ProgressBar({
   engine,
   variant = "bar",
+  thumb = "hover",
 }: {
   engine: PlayerEngine | null;
   variant?: keyof typeof LOOKS;
+  /** `shown` keeps the thumb up, for a touch layout whose controls are open. */
+  thumb?: "hover" | "shown";
 }) {
   const look = LOOKS[variant];
   const currentTime = usePlayerState(engine, (s) => s.currentTime);
@@ -134,10 +139,11 @@ export function ProgressBar({
   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
     if (!known) return;
     const time = timeAt(event.clientX);
-    setHover(time);
+    if (event.pointerType === "mouse" || scrubTime !== null) setHover(time);
     if (scrubTime !== null) setScrubTime(time);
   };
   const endScrub = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType !== "mouse") setHover(null);
     if (!engine || scrubTime === null) return;
     engine.seek(timeAt(event.clientX));
     engine.setScrubbing(false);
@@ -165,12 +171,11 @@ export function ProgressBar({
     }
   };
 
-  const hoverLabel =
-    hover === null
-      ? null
-      : [formatClock(hover), chapterAt(chapters ?? [], hover)]
-          .filter(Boolean)
-          .join(" · ");
+  const pointed = hover ?? scrubTime;
+  const pointedChapter =
+    pointed === null ? null : chapterAt(chapters ?? [], pointed);
+  const frameWidth = FRAME_WIDTH[variant];
+  const tipHalf = storyboard ? frameWidth / 2 : 56;
 
   return (
     <div
@@ -181,99 +186,116 @@ export function ProgressBar({
       aria-valuemax={known ? Math.round(duration) : 0}
       aria-valuenow={Math.round(shown)}
       aria-valuetext={`${formatClockForSpeech(shown)} of ${formatClockForSpeech(total)}`}
+      data-scrubbing={scrubTime !== null ? "" : undefined}
       className={cn(
-        "group/seek cursor-pointer touch-none select-none",
+        "group/seek cursor-pointer touch-none outline-none select-none",
         look.root,
       )}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={endScrub}
       onPointerCancel={endScrub}
-      onPointerLeave={() => setHover(null)}
+      onPointerLeave={(event) => {
+        if (event.pointerType === "mouse") setHover(null);
+      }}
       onKeyDown={onKeyDown}
     >
       <div
         ref={trackRef}
         className={cn(
-          "absolute inset-x-0 flex transition-[height,top]",
+          "absolute inset-x-0 flex transition-transform duration-150 ease-out",
+          "group-focus-visible/seek:outline-2 group-focus-visible/seek:outline-offset-4 group-focus-visible/seek:outline-accent",
           look.track,
         )}
         style={{ gap: parts.length > 1 ? look.gap : 0 }}
       >
         {parts.map((part) => {
           const length = part.end - part.start;
-          const played = Math.min(
-            1,
-            Math.max(0, (shown - part.start) / length),
-          );
-          const buffered = Math.min(
-            1,
-            Math.max(0, (bufferedEnd - part.start) / length),
-          );
+          const fill = (time: number) =>
+            Math.min(1, Math.max(0, (time - part.start) / length));
+          const pointedHere =
+            pointed !== null && pointed >= part.start && pointed < part.end;
           return (
             <span
               key={part.start}
-              className={cn("relative h-full overflow-hidden", look.segment)}
+              className={cn(
+                "relative h-full overflow-hidden transition-transform duration-150 ease-out",
+                look.segment,
+                pointedHere && parts.length > 1 && look.segmentHover,
+              )}
               style={{ flex: `${length} 1 0` }}
             >
               <span
                 className={cn("absolute inset-y-0 left-0", look.buffered)}
-                style={{ width: `${buffered * 100}%` }}
+                style={{ width: `${fill(bufferedEnd) * 100}%` }}
               />
+              {pointed !== null && look.hover ? (
+                <span
+                  className={cn("absolute inset-y-0 left-0", look.hover)}
+                  style={{ width: `${fill(pointed) * 100}%` }}
+                />
+              ) : null}
               <span
                 className={cn("absolute inset-y-0 left-0", look.played)}
-                style={{ width: `${played * 100}%` }}
+                style={{ width: `${fill(shown) * 100}%` }}
               />
             </span>
           );
         })}
+        {markers.map((marker) => (
+          <span
+            key={marker.uuid}
+            title="SponsorBlock segment"
+            className="pointer-events-none absolute inset-y-0 bg-ok"
+            style={{
+              left: `${marker.start * 100}%`,
+              width: `${marker.width * 100}%`,
+            }}
+          />
+        ))}
       </div>
-      {markers.map((marker) => (
-        <span
-          key={marker.uuid}
-          title="SponsorBlock segment"
-          className={cn("pointer-events-none absolute bg-ok", look.marker)}
-          style={{
-            left: `${marker.start * 100}%`,
-            width: `${marker.width * 100}%`,
-          }}
-        />
-      ))}
       {known ? (
         <span
           aria-hidden="true"
           className={cn(
-            "pointer-events-none absolute -translate-x-1/2 rounded-full shadow-float transition-transform",
+            "pointer-events-none absolute -translate-x-1/2 rounded-full transition-transform duration-150 ease-out",
             look.thumb,
             scrubTime === null &&
+              thumb === "hover" &&
               "scale-0 group-hover/seek:scale-100 group-focus-visible/seek:scale-100",
           )}
           style={{ left: `${(shown / total) * 100}%` }}
         />
       ) : null}
-      {hoverLabel && hover !== null ? (
+      {pointed !== null ? (
         <span
           aria-hidden="true"
           className={cn(
-            "pointer-events-none absolute flex -translate-x-1/2 flex-col items-center gap-1.5",
-            look.label,
+            "pointer-events-none absolute flex -translate-x-1/2 flex-col items-center gap-1 text-white",
+            look.tip,
           )}
           style={{
-            left: storyboard
-              ? `clamp(${THUMB_WIDTH / 2}px, ${(hover / total) * 100}%, calc(100% - ${THUMB_WIDTH / 2}px))`
-              : `clamp(48px, ${(hover / total) * 100}%, calc(100% - 48px))`,
+            left: `clamp(${tipHalf}px, ${(pointed / total) * 100}%, calc(100% - ${tipHalf}px))`,
           }}
         >
           {storyboard ? (
             <StoryboardFrame
               storyboard={storyboard}
-              time={hover}
-              width={THUMB_WIDTH}
-              className="rounded-card border-2 border-white/90 shadow-float"
+              time={pointed}
+              width={frameWidth}
+              className="mb-1 rounded-card shadow-float ring-2 ring-white/90"
             />
           ) : null}
-          <span className="whitespace-nowrap rounded-badge bg-black/80 px-2 py-1 text-xs font-semibold text-white tabular-nums">
-            {hoverLabel}
+          {pointedChapter ? (
+            <span
+              className="max-w-[220px] truncate text-sm font-semibold [text-shadow:0_1px_3px_rgb(var(--scrim)/0.9)]"
+              style={storyboard ? { maxWidth: frameWidth + 48 } : undefined}
+            >
+              {pointedChapter}
+            </span>
+          ) : null}
+          <span className="rounded-badge bg-[rgb(var(--scrim)/0.8)] px-1.5 py-0.5 text-sm font-semibold tabular-nums">
+            {formatClock(pointed)}
           </span>
         </span>
       ) : null}
