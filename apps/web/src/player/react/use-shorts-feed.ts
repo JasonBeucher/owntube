@@ -22,6 +22,10 @@ const PAGE_SIZE = 24;
 const MAX_EXCLUDED = 200;
 /** Pause before asking again after a page that brought nothing new. */
 const EMPTY_PAGE_DELAY_MS = 1_200;
+/** Pause before asking again after a failed request, doubled each time. */
+const FAILED_PAGE_DELAY_MS = 2_000;
+/** Failed requests in a row before the feed waits for Try again. */
+const GIVE_UP_AFTER_FAILURES = 4;
 
 export type ShortsFeedProblem = {
   message: string;
@@ -64,6 +68,7 @@ export function useShortsFeed({
   );
   const [loading, setLoading] = useState(false);
   const [problem, setProblem] = useState<ShortsFeedProblem | null>(null);
+  const [failures, setFailures] = useState(0);
   const [paging, setPaging] = useState<FeedPaging>(INITIAL_PAGING);
   const pagingRef = useRef(paging);
   const [hasMore, setHasMore] = useState(initialCursor !== null);
@@ -118,6 +123,7 @@ export function useShortsFeed({
       }
       pagingRef.current = afterPage(pagingRef.current, result.added);
       setPaging(pagingRef.current);
+      setFailures(0);
       setProblem(
         itemsRef.current.length === 0
           ? {
@@ -128,6 +134,7 @@ export function useShortsFeed({
           : null,
       );
     } catch (error) {
+      setFailures((count) => count + 1);
       const code = (error as { data?: { code?: string } }).data?.code;
       setProblem({
         message:
@@ -144,11 +151,21 @@ export function useShortsFeed({
   }, [region, utils]);
 
   // Ask for more when the list is short or the viewer nears its end. After
-  // a page that brought nothing new, wait a little before asking again.
+  // a page that brought nothing new, wait a little before asking again;
+  // after a failed request, wait longer each time, then leave it to Try
+  // again rather than asking in a loop.
   useEffect(() => {
     if (loading || problem?.rateLimited) return;
     if (!needsMore({ activeIndex, count: items.length, paging, hasMore })) {
       return;
+    }
+    if (failures > 0) {
+      if (failures >= GIVE_UP_AFTER_FAILURES) return;
+      const timer = window.setTimeout(
+        () => void loadMore(),
+        FAILED_PAGE_DELAY_MS * 2 ** (failures - 1),
+      );
+      return () => window.clearTimeout(timer);
     }
     if (paging.emptyPages === 0) {
       void loadMore();
@@ -156,7 +173,16 @@ export function useShortsFeed({
     }
     const timer = window.setTimeout(() => void loadMore(), EMPTY_PAGE_DELAY_MS);
     return () => window.clearTimeout(timer);
-  }, [activeIndex, items.length, paging, hasMore, loading, problem, loadMore]);
+  }, [
+    activeIndex,
+    items.length,
+    paging,
+    hasMore,
+    loading,
+    problem,
+    failures,
+    loadMore,
+  ]);
 
   /** Keeps a short out of later pages and visits, here and on the server. */
   const markSeen = useCallback(
@@ -177,6 +203,7 @@ export function useShortsFeed({
 
   const retry = useCallback(() => {
     setProblem(null);
+    setFailures(0);
     // An empty feed starts over from the first page.
     if (itemsRef.current.length === 0) {
       cursor.current = undefined;
@@ -193,6 +220,10 @@ export function useShortsFeed({
     problem,
     /** The server has no more pages, or the feed gave up after empty ones. */
     finished: !hasMore || paging.exhausted,
+    /** More shorts couldn't load; the list waits for Try again. */
+    stalled:
+      problem !== null &&
+      (problem.rateLimited || failures >= GIVE_UP_AFTER_FAILURES),
     markSeen,
     retry,
   };

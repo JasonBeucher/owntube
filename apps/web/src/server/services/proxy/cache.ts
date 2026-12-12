@@ -52,11 +52,15 @@ export function relatedCacheKey(input: VideoDetailInput): string {
   return `related:v4:${h}`;
 }
 
+/**
+ * Version 3: Invidious shorts come from hashtag pages, so pages cached from
+ * its searches are left to expire.
+ */
 export function shortsFeedCacheKey(input: ShortsFeedInput): string {
   const h = createHash("sha256")
     .update(
       JSON.stringify({
-        v: 2,
+        v: 3,
         kind: "shorts",
         region: input.region,
         limit: input.limit ?? 20,
@@ -66,7 +70,7 @@ export function shortsFeedCacheKey(input: ShortsFeedInput): string {
       }),
     )
     .digest("hex");
-  return `shorts:v2:${h}`;
+  return `shorts:v3:${h}`;
 }
 
 export function trendingCacheKey(input: TrendingInput): string {

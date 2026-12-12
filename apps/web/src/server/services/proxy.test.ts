@@ -59,6 +59,102 @@ describe("searchVideos", () => {
     sqlite.close();
   });
 
+  it("reads Invidious shorts from hashtag pages, taking from each in turn", async () => {
+    const { db, sqlite } = createTestDb();
+    process.env.PIPED_BASE_URL = "disabled";
+    process.env.INVIDIOUS_BASE_URL = "https://inv.test";
+    const item = (videoId: string, lengthSeconds: number) => ({
+      type: "video",
+      videoId,
+      title: `Clip ${videoId}`,
+      author: "Creator",
+      authorId: "UCcreator",
+      lengthSeconds,
+    });
+
+    vi.mocked(fetch).mockImplementation((input) => {
+      const url = String(input);
+      if (url.includes("/api/v1/hashtag/viral?page=1")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              results: [
+                item("short000001", 30),
+                item("longvideo01", 900),
+                item("short000002", 45),
+              ],
+            }),
+          ),
+        );
+      }
+      if (url.includes("/api/v1/hashtag/shorts?page=1")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              results: [item("short000003", 20), item("short000001", 30)],
+            }),
+          ),
+        );
+      }
+      if (url.includes("/api/v1/hashtag/shortsfeed?page=1")) {
+        return Promise.reject(new Error("network"));
+      }
+      return Promise.reject(new Error(`unexpected fetch: ${url}`));
+    });
+
+    const result = await fetchShortsFeed(db, { region: "US", limit: 24 });
+
+    expect(result.sourceUsed).toBe("invidious");
+    expect(result.videos.map((video) => video.videoId)).toEqual([
+      "short000001",
+      "short000003",
+      "short000002",
+    ]);
+    expect(result.continuation).toBe("inv:page:2");
+    sqlite.close();
+  });
+
+  it("asks the Invidious hashtag pages for the page in the continuation", async () => {
+    const { db, sqlite } = createTestDb();
+    process.env.PIPED_BASE_URL = "disabled";
+    process.env.INVIDIOUS_BASE_URL = "https://inv.test";
+    const requested: string[] = [];
+
+    vi.mocked(fetch).mockImplementation((input) => {
+      const url = String(input);
+      requested.push(url);
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            results: [
+              {
+                type: "video",
+                videoId: url.includes("/viral?")
+                  ? "short000004"
+                  : "short000005",
+                title: "Clip",
+                author: "Creator",
+                authorId: "UCcreator",
+                lengthSeconds: 25,
+              },
+            ],
+          }),
+        ),
+      );
+    });
+
+    const result = await fetchShortsFeed(db, {
+      region: "US",
+      limit: 24,
+      continuation: "inv:page:3",
+    });
+
+    expect(requested).toHaveLength(3);
+    expect(requested.every((url) => url.includes("page=3"))).toBe(true);
+    expect(result.continuation).toBe("inv:page:4");
+    sqlite.close();
+  });
+
   it("parses Piped channel items from search (url + title)", async () => {
     const { db, sqlite } = createTestDb();
     process.env.PIPED_BASE_URL = "https://piped.test";

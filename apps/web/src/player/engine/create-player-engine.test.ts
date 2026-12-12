@@ -277,8 +277,9 @@ describe("createPlayerEngine", () => {
     expect(engine.store.getState().audioId).toBe("audio-0");
   });
 
-  it("stops a split pair whose sound is refused instead of playing it silent", async () => {
+  it("stops an audible split pair whose sound is refused instead of playing it silent", async () => {
     const { engine, video, audio } = setup();
+    engine.setMuted(false);
     audio.playResult = "reject";
     engine.load(splitPlan());
     await flush();
@@ -291,5 +292,23 @@ describe("createPlayerEngine", () => {
     await flush();
     expect(video.paused).toBe(false);
     expect(engine.store.getState().media.intent).toBe("play");
+  });
+
+  it("plays a muted split pair even when the browser refuses its audio", async () => {
+    const { engine, video, audio } = setup();
+    audio.playResult = "reject";
+    engine.load(splitPlan());
+    await flush();
+    expect(video.paused).toBe(false);
+    expect(engine.store.getState().media.intent).toBe("play");
+
+    // Once the viewer turns the sound on, the audio joins the picture.
+    video.ready(600);
+    audio.readyState = 4;
+    video.emit("playing");
+    audio.playResult = "resolve";
+    engine.setMuted(false);
+    audio.emit("volumechange");
+    expect(audio.paused).toBe(false);
   });
 });

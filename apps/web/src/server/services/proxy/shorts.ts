@@ -32,15 +32,12 @@ import {
   pipedNextPage,
   pipedRootItems,
 } from "@/server/services/proxy/mappers/piped";
-import { liveUpstreamSource } from "@/server/services/proxy/normalize";
 import {
-  buildInvidiousSearchUrl,
-  buildPipedSearchUrl,
-} from "@/server/services/proxy/search";
-import {
-  buildInvidiousTrendingUrl,
-  buildPipedTrendingUrl,
-} from "@/server/services/proxy/trending";
+  liveUpstreamSource,
+  normalizeBaseUrl,
+} from "@/server/services/proxy/normalize";
+import { buildPipedSearchUrl } from "@/server/services/proxy/search";
+import { buildPipedTrendingUrl } from "@/server/services/proxy/trending";
 import {
   cachedShortsFeedPayloadSchema,
   type ShortsFeedInput,
@@ -107,8 +104,56 @@ function readStaleShortsFeedCache(
   };
 }
 
-/** Piped search queries are regionalized via {@link shortsSearchQueriesForRegion}. */
-const INVIDIOUS_SHORTS_SEARCH_QUERY = "#shorts";
+/**
+ * Hashtag pages Invidious reads shorts from, page by page. Its search returns
+ * almost no shorts (YouTube lists them in shelves Invidious skips) and a
+ * channel's Shorts tab fails to parse there, while these pages hold mostly
+ * real shorts and answer in well under a second.
+ */
+const INVIDIOUS_SHORTS_HASHTAGS = ["viral", "shorts", "shortsfeed"] as const;
+
+function buildInvidiousHashtagUrl(
+  base: string,
+  tag: string,
+  page: number,
+): string {
+  const url = new URL(
+    `/api/v1/hashtag/${encodeURIComponent(tag)}`,
+    `${normalizeBaseUrl(base)}/`,
+  );
+  url.searchParams.set("page", String(page));
+  return url.toString();
+}
+
+/** A hashtag page answers `{ results: [...] }`. */
+function invidiousHashtagItems(data: unknown): unknown[] {
+  if (Array.isArray(data)) return data;
+  if (data && typeof data === "object") {
+    const results = (data as { results?: unknown }).results;
+    if (Array.isArray(results)) return results;
+  }
+  return [];
+}
+
+/** Takes from each list in turn, so no single hashtag fills the page. */
+function interleaveShortLists(
+  lists: readonly UnifiedVideo[][],
+  limit: number,
+): UnifiedVideo[] {
+  const seen = new Set<string>();
+  const out: UnifiedVideo[] = [];
+  const longest = Math.max(0, ...lists.map((list) => list.length));
+  for (let index = 0; index < longest && out.length < limit; index += 1) {
+    for (const list of lists) {
+      const video = list[index];
+      if (!video || seen.has(video.videoId)) continue;
+      seen.add(video.videoId);
+      out.push(video);
+      if (out.length >= limit) break;
+    }
+  }
+  return out;
+}
 
 const SHORTS_FEED_EMPTY_WARNING =
   "No shorts found for your region right now. Try again later or change trending region in Settings.";
@@ -190,20 +235,10 @@ function parsePipedTrendingShorts(
   return videos;
 }
 
-function invidiousShortsSearchPage(continuation: string | undefined): number {
+function invidiousShortsPage(continuation: string | undefined): number {
   if (!continuation?.startsWith("inv:page:")) return 1;
   const n = Number.parseInt(continuation.slice("inv:page:".length), 10);
   return Number.isFinite(n) && n >= 1 ? n : 1;
-}
-
-function nextInvidiousShortsContinuation(
-  page: number,
-  got: number,
-): string | null {
-  // Keep paginating as long as the page yielded any shorts: search pages often
-  // return fewer real shorts than the limit, and stopping there would end the
-  // /shorts feed prematurely instead of advancing to the next page.
-  return got > 0 ? `inv:page:${page + 1}` : null;
 }
 
 export async function fetchShortsFeed(
@@ -230,101 +265,49 @@ export async function fetchShortsFeed(
     let resolved: ShortsFeedResult | null = null;
 
     const tryInvidious = async (): Promise<ShortsFeedResult | null> => {
+      const page = invidiousShortsPage(input.continuation);
       for (const invidiousBase of invidiousBases) {
         if (invidiousPortCollidesWithNextApp(invidiousBase)) {
           errors.push("invidious:port collision with Next.js");
           continue;
         }
-        try {
-          const page = invidiousShortsSearchPage(input.continuation);
-          if (!input.continuation) {
-            const seen = new Set<string>();
-            const videos: UnifiedVideo[] = [];
-            const invidiousDiscoveryQueries = resolveShortsDiscoveryQueries(
-              input,
-              region,
+        const pages = await Promise.allSettled(
+          INVIDIOUS_SHORTS_HASHTAGS.map(async (tag) => {
+            acquireUpstreamSlot();
+            const json = await fetchJson(
+              buildInvidiousHashtagUrl(invidiousBase, tag, page),
+              {
+                emptyBodyAs: [],
+                source: "invidious",
+                baseUrl: invidiousBase,
+              },
             );
-            const tasteDiscovery = (input.discoveryQueries?.length ?? 0) > 0;
-            if (!tasteDiscovery) {
-              try {
-                acquireUpstreamSlot();
-                const trendingUrl = buildInvidiousTrendingUrl(
-                  invidiousBase,
-                  region,
-                );
-                const trendingJson = await fetchJson(trendingUrl, {
-                  emptyBodyAs: [],
-                  source: "invidious",
-                  baseUrl: invidiousBase,
-                });
-                mergeDiscoveryShortVideos(
-                  limit,
-                  seen,
-                  videos,
-                  parseInvidiousShortsList(trendingJson, limit, invidiousBase),
-                );
-              } catch (e) {
-                recordUpstreamFailure(e, "invidious", errors, invidiousBase);
-              }
-            }
-            for (const q of invidiousDiscoveryQueries) {
-              if (videos.length >= limit) break;
-              try {
-                acquireUpstreamSlot();
-                const searchUrl = buildInvidiousSearchUrl(
-                  invidiousBase,
-                  { q, continuation: "1", region },
-                  "video",
-                );
-                const json = await fetchJson(searchUrl, {
-                  emptyBodyAs: [],
-                  source: "invidious",
-                  baseUrl: invidiousBase,
-                });
-                const found = parseInvidiousShortsList(
-                  json,
-                  limit,
-                  invidiousBase,
-                );
-                if (mergeDiscoveryShortVideos(limit, seen, videos, found))
-                  break;
-              } catch (e) {
-                recordUpstreamFailure(e, "invidious", errors, invidiousBase);
-              }
-            }
-            if (videos.length > 0) {
-              return shortsFeedResultSchema.parse({
-                videos: videos.slice(0, limit),
-                continuation: nextInvidiousShortsContinuation(1, videos.length),
-                sourceUsed: "invidious",
-              });
-            }
+            return parseInvidiousShortsList(
+              invidiousHashtagItems(json),
+              limit,
+              invidiousBase,
+            );
+          }),
+        );
+        const lists: UnifiedVideo[][] = [];
+        for (const result of pages) {
+          if (result.status === "fulfilled") lists.push(result.value);
+          else {
+            recordUpstreamFailure(
+              result.reason,
+              "invidious",
+              errors,
+              invidiousBase,
+            );
           }
-          acquireUpstreamSlot();
-          const searchUrl = buildInvidiousSearchUrl(
-            invidiousBase,
-            {
-              q: INVIDIOUS_SHORTS_SEARCH_QUERY,
-              continuation: String(page),
-              region,
-            },
-            "video",
-          );
-          const json = await fetchJson(searchUrl, {
-            emptyBodyAs: [],
-            source: "invidious",
-            baseUrl: invidiousBase,
-          });
-          const videos = parseInvidiousShortsList(json, limit, invidiousBase);
-          if (videos.length === 0) continue;
-          return shortsFeedResultSchema.parse({
-            videos,
-            continuation: nextInvidiousShortsContinuation(page, videos.length),
-            sourceUsed: "invidious",
-          });
-        } catch (e) {
-          recordUpstreamFailure(e, "invidious", errors, invidiousBase);
         }
+        const videos = interleaveShortLists(lists, limit);
+        if (videos.length === 0) continue;
+        return shortsFeedResultSchema.parse({
+          videos,
+          continuation: `inv:page:${page + 1}`,
+          sourceUsed: "invidious",
+        });
       }
       return null;
     };

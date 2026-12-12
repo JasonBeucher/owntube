@@ -292,6 +292,22 @@ export function ShortsFeed({
           >
             Loading more…
           </output>
+        ) : feed.stalled ? (
+          <div className="relative h-full snap-start">
+            <FullScreenMessage
+              title={
+                feed.problem?.message ?? "Shorts are unavailable right now."
+              }
+            >
+              <button
+                type="button"
+                onClick={feed.retry}
+                className="h-11 rounded-card bg-fg px-5 font-semibold text-bg hover:opacity-90"
+              >
+                Try again
+              </button>
+            </FullScreenMessage>
+          </div>
         ) : feed.finished ? (
           <div className="relative h-full snap-start">
             <FullScreenMessage title="You've seen every short for now.">

@@ -115,6 +115,11 @@ export function attachSplit(
       startDriftTimer();
     }
   };
+  // Turning the sound on brings the audio in at once, not at the next
+  // drift check.
+  const onAudioVolume = () => {
+    if (!audio.muted) resumeAudio();
+  };
   const onVideoError = () => {
     const failure = failureFromMediaError(video);
     if (failure) callbacks.onFailure(failure, video.error?.message || "video");
@@ -140,6 +145,7 @@ export function attachSplit(
     video.addEventListener(type, listener);
   }
   audio.addEventListener("error", onAudioError);
+  audio.addEventListener("volumechange", onAudioVolume);
 
   const loadAudio = () => {
     const option = source.audio.find((candidate) => candidate.id === audioId);
@@ -171,9 +177,12 @@ export function attachSplit(
           if (!painted) audio.pause();
         },
         (error: unknown) => {
-          // Sound refused without a gesture. The muted picture would still
-          // start and play in silence; stop it too and let the refusal reach
-          // the engine, which waits for a click that unlocks both.
+          // Browsers refuse even a muted <audio> before the viewer's first
+          // click. Muted, nothing is lost: the picture plays on and the audio
+          // joins once the sound is turned on. Audible, the picture would
+          // play in silence: stop it too and let the refusal reach the
+          // engine, which waits for a click that unlocks both.
+          if (audio.muted) return;
           if ((error as { name?: string } | null)?.name === "NotAllowedError") {
             video.pause();
             throw error;
@@ -214,6 +223,7 @@ export function attachSplit(
         video.removeEventListener(type, listener);
       }
       audio.removeEventListener("error", onAudioError);
+      audio.removeEventListener("volumechange", onAudioVolume);
       audio.pause();
       detachSource(audio);
       video.muted = false;
