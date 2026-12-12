@@ -14,7 +14,7 @@ import {
   ShortsRail,
   VideoRail,
 } from "@/components/home/home-rails";
-import { planHomeRows } from "@/components/home/home-rows";
+import { HOME_ROW_LIMITS, planHomeRows } from "@/components/home/home-rows";
 import {
   getTopic,
   type HomeTopic,
@@ -31,6 +31,9 @@ import { IconSearch, IconWarning } from "@/components/ui/icons";
 import { trpc } from "@/trpc/react";
 
 const SUBSCRIPTION_FEED_LIMIT = 24;
+const THEME_ROWS = 6;
+/** While themes are being built, their rows fill in; look again this often. */
+const THEME_BUILD_REFRESH_MS = 60_000;
 const SHORTS_LIMIT = 18;
 const TRENDING_LIMIT = 24;
 const CHANNELS_LIMIT = 30;
@@ -181,7 +184,8 @@ function TopicFeed({
 
 /**
  * The home rows: picks from the feed in a feature, then history,
- * recommendations, subscriptions, Shorts and trending, then the rest of the
+ * recommendations, the themes of the subscriptions (or their latest videos
+ * without a local LLM), discoveries, Shorts and trending, then the rest of the
  * feed as a grid. Rows a visitor without an account can't have are left out;
  * each row shows a placeholder while its source loads and disappears when
  * empty.
@@ -189,11 +193,32 @@ function TopicFeed({
 function MainFeed({ region, signedIn }: { region: string; signedIn: boolean }) {
   const { feed, videos, kind, coldStart } = useHomeFeed(region);
   const continueWatching = useContinueWatching(signedIn);
+  const themeRows = trpc.themes.rows.useQuery(
+    { limitThemes: THEME_ROWS, perRow: HOME_ROW_LIMITS.theme },
+    {
+      enabled: signedIn,
+      staleTime: SLOW_ROW_STALE_MS,
+      retry: shouldRetry,
+      refetchInterval: (query) =>
+        query.state.data?.running ? THEME_BUILD_REFRESH_MS : false,
+    },
+  );
+  const discovery = trpc.themes.discovery.useQuery(
+    { limit: HOME_ROW_LIMITS.discover },
+    {
+      enabled: signedIn && themeRows.data?.enabled === true,
+      staleTime: SLOW_ROW_STALE_MS,
+      retry: shouldRetry,
+    },
+  );
+  // Theme rows replace the subscriptions row; without them (no local LLM, or
+  // nothing classified yet) the home keeps it.
+  const themesShown = (themeRows.data?.rows.length ?? 0) > 0;
   const subscriptionFeed =
     trpc.subscriptions.mergedFeedInfinite.useInfiniteQuery(
       { limit: SUBSCRIPTION_FEED_LIMIT },
       {
-        enabled: signedIn,
+        enabled: signedIn && !themeRows.isPending && !themesShown,
         getNextPageParam: (page) => page.nextCursor ?? undefined,
       },
     );
@@ -211,17 +236,30 @@ function MainFeed({ region, signedIn }: { region: string; signedIn: boolean }) {
     { enabled: signedIn },
   );
 
-  const fromChannels = subscriptionFeed.data?.pages[0]?.videos;
+  const fromChannels = themesShown
+    ? undefined
+    : subscriptionFeed.data?.pages[0]?.videos;
+  const themes = themeRows.data?.rows;
   const rows = useMemo(
     () =>
       planHomeRows({
         feed: videos,
         continueWatching: continueWatching.items,
+        themes: themes ?? [],
         fromChannels: fromChannels?.filter((video) => !video.watched) ?? [],
+        discover: discovery.data?.videos ?? [],
         shorts: shorts.data?.videos ?? [],
         trending: trending.data?.videos ?? [],
       }),
-    [videos, continueWatching.items, fromChannels, shorts.data, trending.data],
+    [
+      videos,
+      continueWatching.items,
+      themes,
+      fromChannels,
+      discovery.data,
+      shorts.data,
+      trending.data,
+    ],
   );
 
   const personalized = kind === "personalized";
@@ -285,7 +323,19 @@ function MainFeed({ region, signedIn }: { region: string; signedIn: boolean }) {
         ) : null}
 
         {signedIn ? (
-          subscriptionFeed.isPending ? (
+          themeRows.isPending ? (
+            <RailSkeleton title="From your channels" />
+          ) : themesShown ? (
+            rows.themes.map((row) => (
+              <VideoRail
+                key={row.theme.id}
+                title={row.theme.name}
+                seeAllHref={`/themes/${row.theme.id}`}
+                videos={row.videos}
+                signedIn={signedIn}
+              />
+            ))
+          ) : subscriptionFeed.isPending ? (
             <RailSkeleton title="New from your channels" />
           ) : rows.fromChannels.length > 0 ? (
             <VideoRail
@@ -295,6 +345,17 @@ function MainFeed({ region, signedIn }: { region: string; signedIn: boolean }) {
               signedIn={signedIn}
             />
           ) : null
+        ) : null}
+
+        {rows.discover.length > 0 ? (
+          <VideoRail
+            title="Discover"
+            subtitle="Picked by your local AI from your themes"
+            videos={rows.discover}
+            meta="views"
+            signedIn={signedIn}
+            recommended
+          />
         ) : null}
 
         {shorts.isPending ? (

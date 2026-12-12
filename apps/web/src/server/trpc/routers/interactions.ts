@@ -4,6 +4,7 @@ import { interactions } from "@/server/db/schema";
 import { clearRecommendationCachesForUser } from "@/server/recommendation/engine";
 import { getUserSettings, upsertUserSettings } from "@/server/settings/profile";
 import { scheduleTitleBackfill } from "@/server/takeout/title-backfill";
+import { clearThemeRowsCache } from "@/server/themes/rows-cache";
 import { protectedProcedure, router } from "@/server/trpc/init";
 
 const interactionTypeSchema = z.enum(["like", "dislike", "save"]);
@@ -65,6 +66,7 @@ export const interactionsRouter = router({
       }
 
       clearRecommendationCachesForUser(ctx.userId);
+      clearThemeRowsCache(ctx.userId);
       return { ok: true };
     }),
   state: protectedProcedure
@@ -129,6 +131,7 @@ export const interactionsRouter = router({
         blockedRecommendationChannels: [...blocked],
       });
       clearRecommendationCachesForUser(ctx.userId);
+      clearThemeRowsCache(ctx.userId);
       return { ok: true as const };
     }),
 });

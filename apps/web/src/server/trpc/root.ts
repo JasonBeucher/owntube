@@ -14,6 +14,7 @@ import { sponsorblockRouter } from "@/server/trpc/routers/sponsorblock";
 import { subscriptionsRouter } from "@/server/trpc/routers/subscriptions";
 import { takeoutRouter } from "@/server/trpc/routers/takeout";
 import { tasteRouter } from "@/server/trpc/routers/taste";
+import { themesRouter } from "@/server/trpc/routers/themes";
 import { trendingRouter } from "@/server/trpc/routers/trending";
 import { videoRouter } from "@/server/trpc/routers/video";
 
@@ -33,6 +34,7 @@ export const appRouter = router({
   subscriptions: subscriptionsRouter,
   takeout: takeoutRouter,
   taste: tasteRouter,
+  themes: themesRouter,
   trending: trendingRouter,
   video: videoRouter,
 });

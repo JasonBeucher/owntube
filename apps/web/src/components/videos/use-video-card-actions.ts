@@ -105,6 +105,18 @@ export function useVideoCardActions(
     [queryClient],
   );
 
+  // The Discover row holds recommended cards too; drop them there as well.
+  const patchDiscovery = useCallback(
+    (drop: (candidate: { videoId: string; channelId?: string }) => boolean) => {
+      utils.themes.discovery.setQueriesData({}, {}, (data) =>
+        data
+          ? { ...data, videos: data.videos.filter((item) => !drop(item)) }
+          : data,
+      );
+    },
+    [utils],
+  );
+
   const setStateCache = (patch: Partial<InteractionState>) => {
     utils.interactions.state.setData({ videoId }, (previous) => ({
       ...(previous ?? NO_INTERACTION),
@@ -181,6 +193,7 @@ export function useVideoCardActions(
     const wasLiked = current.like;
     setStateCache({ dislike: true, like: false });
     patchHomeFeed((data) => withoutFeedVideo(data, videoId));
+    patchDiscovery((item) => item.videoId === videoId);
     return run(
       async () => {
         await setOne("dislike", true);
@@ -201,6 +214,7 @@ export function useVideoCardActions(
     const { channelId, channelName } = video;
     if (!channelId) return Promise.resolve();
     patchHomeFeed((data) => withoutFeedChannel(data, channelId));
+    patchDiscovery((item) => item.channelId === channelId);
     return run(
       async () => {
         await blockChannel.mutateAsync({ channelId });

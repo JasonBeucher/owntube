@@ -26,6 +26,7 @@ Edit `.env.unraid` and set at least:
 - `PIPED_BASE_URL` and/or `INVIDIOUS_BASE_URL`
 - `APP_BASE_URL` (URL you open in the browser — LAN IP or reverse-proxy HTTPS)
 - `UPSTREAM_RATE_LIMIT_MAX_REQUESTS=300` (or higher) when self-hosting upstreams on LAN
+- `LLM_BASE_URL` and `LLM_MODEL` (optional): a local OpenAI-compatible AI, e.g. `http://192.168.1.89:8080/v1`, that sorts your channels into home themes. The first build reads every subscription and takes about twenty minutes in the background; afterwards only new channels are sorted. Leave them empty to keep the plain "New from your channels" row.
 
 Generate a strong secret:
 

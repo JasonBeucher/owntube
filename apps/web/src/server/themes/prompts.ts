@@ -1,0 +1,151 @@
+import type { LlmMessage } from "@/server/llm/client";
+
+/**
+ * Prompts sent to the local LLM. They are written in French because the
+ * themes are named in French; the JSON keys stay in English. They follow the
+ * trial that validated the method: durable themes, titles before names, theme
+ * examples repeated as anchors so the steps agree with each other.
+ */
+
+/** Reserved id of the "Other" group in the classification answers. */
+export const OTHER_THEME_ID = "other";
+
+export type ThemeForPrompt = {
+  slug: string;
+  name: string;
+  description: string;
+  examples: readonly string[];
+};
+
+export type ChannelForPrompt = {
+  name: string;
+  views: number;
+  description: string;
+  titles: readonly string[];
+};
+
+const TITLE_MAX_LENGTH = 70;
+
+function shortTitles(titles: readonly string[], count: number): string {
+  return titles
+    .slice(0, count)
+    .map((title) => title.slice(0, TITLE_MAX_LENGTH))
+    .join(" | ");
+}
+
+function channelSummaryLine(channel: ChannelForPrompt): string {
+  return `- ${channel.name} (${channel.views} vues) : ${shortTitles(channel.titles, 3)}`;
+}
+
+export function describeThemesForPrompt(
+  themes: readonly ThemeForPrompt[],
+): string {
+  return [
+    ...themes.map((theme) => {
+      const examples =
+        theme.examples.length > 0
+          ? ` Exemples : ${theme.examples.slice(0, 8).join(", ")}.`
+          : "";
+      const description = theme.description ? ` — ${theme.description}` : "";
+      return `- ${theme.slug} : ${theme.name}${description}${examples}`;
+    }),
+    `- ${OTHER_THEME_ID} : Autre — aucun thème ne convient vraiment`,
+  ].join("\n");
+}
+
+const THEME_LIST_FORMAT =
+  'Réponds uniquement en JSON : {"themes":[{"id":"slug-court","name":"…","description":"une phrase","examples":["jusqu\'à 8 chaînes de la liste"]}]}';
+
+export function buildTaxonomyMessages(
+  channels: readonly ChannelForPrompt[],
+  keptThemes: readonly ThemeForPrompt[],
+): LlmMessage[] {
+  const rules = [
+    "Tu organises la page d'accueil d'un lecteur YouTube personnel : chaque thème deviendra une rangée de vidéos.",
+    "On te donne les chaînes que l'utilisateur regarde, avec son nombre de vues et 3 titres récents. Propose entre 10 et 16 thèmes.",
+    "Règles :",
+    "- des thèmes durables, encore valables dans un an : un genre ou un domaine, jamais l'actualité d'un seul jeu, film ou événement ;",
+    "- un thème « Jeux vidéo » large pour les créateurs gaming variés ; ne crée un sous-thème de jeu vidéo que s'il réunit beaucoup de vues à lui seul ;",
+    "- couvre aussi les petits centres d'intérêt nets (au moins 3 chaînes qui vont ensemble), même peu regardés ;",
+    "- noms courts en français (1 à 3 mots), thèmes distincts qui se chevauchent peu ;",
+    "- pas de thème « Découverte » ni « Autre » ;",
+    "- appuie-toi sur les titres des vidéos plus que sur le nom des chaînes.",
+  ];
+  if (keptThemes.length > 0) {
+    rules.push(
+      "L'utilisateur a déjà ces thèmes, qu'il garde tels quels : ne les repropose pas et n'en fais pas de doublon, complète-les.",
+      describeThemesForPrompt(keptThemes).split("\n").slice(0, -1).join("\n"),
+    );
+  }
+  rules.push(THEME_LIST_FORMAT);
+  return [
+    { role: "system", content: rules.join("\n") },
+    {
+      role: "user",
+      content: `Chaînes regardées (${channels.length}) :\n${channels.map(channelSummaryLine).join("\n")}`,
+    },
+  ];
+}
+
+/** Key of the n-th channel (0-based) in a classification request. */
+export function classificationKey(index: number): string {
+  return `c${index + 1}`;
+}
+
+function channelCard(channel: ChannelForPrompt, index: number): string {
+  const lines = [`${classificationKey(index)} — ${channel.name}`];
+  if (channel.description) lines.push(`Description : ${channel.description}`);
+  lines.push(
+    channel.titles.length > 0
+      ? `Titres récents : ${channel.titles.join(" | ")}`
+      : "Titres récents : (inconnus)",
+  );
+  return lines.join("\n");
+}
+
+export function buildClassificationMessages(
+  themes: readonly ThemeForPrompt[],
+  channels: readonly ChannelForPrompt[],
+): LlmMessage[] {
+  return [
+    {
+      role: "system",
+      content: [
+        "Tu ranges des chaînes YouTube dans des thèmes. Thèmes possibles (id : nom — description. Exemples) :",
+        describeThemesForPrompt(themes),
+        "",
+        "Pour chaque chaîne :",
+        "- theme : l'id du thème principal, d'après ses titres récents et sa description plus que son nom ;",
+        "- theme2 : l'id d'un second thème seulement si une part nette de ses vidéos y appartient, sinon null ;",
+        "- confidence : entre 0 et 1, pour le thème principal. Si tu n'as que le nom et que tu ne connais pas la chaîne, mets une confiance basse.",
+        "Une chaîne citée en exemple d'un thème va dans ce thème.",
+        'Réponds uniquement en JSON, une entrée par chaîne : {"c1":{"theme":"id","theme2":null,"confidence":0.9},"c2":…}',
+      ].join("\n"),
+    },
+    { role: "user", content: channels.map(channelCard).join("\n\n") },
+  ];
+}
+
+export function buildMissingThemesMessages(
+  themes: readonly ThemeForPrompt[],
+  channels: readonly ChannelForPrompt[],
+): LlmMessage[] {
+  return [
+    {
+      role: "system",
+      content: [
+        "Tu organises la page d'accueil d'un lecteur YouTube personnel. Voici les thèmes actuels :",
+        describeThemesForPrompt(themes),
+        "",
+        "Les chaînes qu'on te donne n'y trouvent pas bien leur place.",
+        "Propose de 0 à 8 nouveaux thèmes durables (un genre ou un domaine, pas un événement), chacun couvrant au moins 3 de ces chaînes.",
+        "Ne recrée pas un thème existant. Noms courts en français (1 à 3 mots).",
+        THEME_LIST_FORMAT,
+      ].join("\n"),
+    },
+    {
+      role: "user",
+      content: `Chaînes mal classées (${channels.length}) :\n${channels.map(channelSummaryLine).join("\n")}`,
+    },
+  ];
+}

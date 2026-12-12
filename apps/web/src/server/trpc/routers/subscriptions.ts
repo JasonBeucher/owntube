@@ -28,7 +28,9 @@ import {
   getUserProxyOverrides,
   getUserSettings,
 } from "@/server/settings/profile";
+import { fetchChannelRss } from "@/server/subscriptions/channel-rss";
 import { reconcileSubscriptionChannelIdsForUser } from "@/server/subscriptions/reconcile-channel-ids";
+import { scheduleThemePass } from "@/server/themes/scheduler";
 import {
   protectedProcedure,
   publicProcedure,
@@ -180,62 +182,11 @@ const MAX_MERGE_CURSOR_OFFSET = 10_000;
 const MAX_SORT_PICKS = 50_000;
 const RSS_SEED_MAX_CHANNELS = 250;
 
-function decodeXmlEntities(input: string): string {
-  return input
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'");
-}
-
 async function fetchRssEntriesFromChannel(
   channelId: string,
 ): Promise<UnifiedVideo[]> {
-  try {
-    const url = new URL("https://www.youtube.com/feeds/videos.xml");
-    url.searchParams.set("channel_id", channelId);
-    const resp = await fetch(url.toString(), {
-      signal: AbortSignal.timeout(8000),
-      cache: "no-store",
-    });
-    if (!resp.ok) return [];
-    const xml = await resp.text();
-    const entries = [...xml.matchAll(/<entry>([\s\S]*?)<\/entry>/gi)];
-    const out: UnifiedVideo[] = [];
-    for (const m of entries) {
-      const entry = m[1];
-      if (!entry) continue;
-      const videoIdRaw = entry.match(/<yt:videoId>([^<]+)<\/yt:videoId>/i)?.[1];
-      const titleRaw = entry.match(/<title>([\s\S]*?)<\/title>/i)?.[1];
-      const publishedRaw = entry.match(/<published>([^<]+)<\/published>/i)?.[1];
-      const channelNameRaw = entry.match(/<name>([\s\S]*?)<\/name>/i)?.[1];
-      if (!videoIdRaw || !titleRaw) continue;
-      const videoId = decodeXmlEntities(videoIdRaw.trim());
-      const title = decodeXmlEntities(titleRaw.trim());
-      const channelName = channelNameRaw
-        ? decodeXmlEntities(channelNameRaw.trim())
-        : undefined;
-      const publishedAtMs = publishedRaw
-        ? Date.parse(publishedRaw.trim())
-        : NaN;
-      const publishedAt = Number.isNaN(publishedAtMs)
-        ? undefined
-        : Math.floor(publishedAtMs / 1000);
-      out.push({
-        videoId,
-        title,
-        channelId,
-        channelName,
-        thumbnailUrl: `https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/hqdefault.jpg`,
-        publishedAt,
-        publishedText: publishedRaw?.trim(),
-      });
-    }
-    return out;
-  } catch {
-    return [];
-  }
+  const entries = await fetchChannelRss(channelId);
+  return entries.map((entry) => entry.video);
 }
 
 async function patchVisibleVideosWithRssDates(
@@ -667,6 +618,7 @@ export const subscriptionsRouter = router({
           target: [subscriptions.userId, subscriptions.channelId],
         })
         .run();
+      scheduleThemePass(ctx.db, ctx.userId, { force: true });
       return { ok: true as const };
     }),
 

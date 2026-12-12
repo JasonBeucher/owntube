@@ -6,7 +6,8 @@ It's a solo side-project. Code is meant to stay maintainable by one person, so t
 
 ## Features
 
-- Streaming-style home: hero, Continue watching, new uploads from your channels, recommendations with their reason, Shorts and trending rows
+- Streaming-style home: hero, Continue watching, recommendations with their reason, a row per theme of your channels, Shorts and trending rows
+- Optional local AI (any OpenAI-compatible endpoint): it sorts the channels you follow into themes, one home row each, and picks a Discover row of nearby topics from channels you don't know yet. Themes can be renamed, merged, reordered and hidden, and channels moved by hand. Without it, Home shows the latest uploads from your channels
 - Personal recommendation feed (TF-IDF + MMR diversification, no collaborative filtering)
 - Watch page with its own player: HLS, progressive and split audio/video sources, live streams, chapters, storyboard previews, captions, SponsorBlock, end screen with autoplay
 - A mini player that keeps playing across pages, muted hover previews on cards, a vertical Shorts feed
@@ -59,6 +60,8 @@ For a fully local setup with a self-hosted Invidious, run `bash scripts/setup-in
 | `/watch/:videoId`              | Player, actions, related videos, comments              |
 | `/shorts`                      | Vertical Shorts feed (`?v=` opens a given short first) |
 | `/subscriptions`               | Latest uploads from your channels, grouped by day      |
+| `/themes`                      | Themes of your channels (needs a local AI)             |
+| `/themes/:themeId`             | A theme's latest videos and its channels               |
 | `/channel/:channelId`          | Channel profile: Videos, Shorts, About                 |
 | `/search`                      | Videos, channels and matches from your history         |
 | `/library`                     | My owntube: watch later, playlists, history, Takeout   |
@@ -94,6 +97,7 @@ All variables are documented in [.env.example](.env.example). The most important
 - `INVIDIOUS_BASE_URL` — Invidious API base (used as fallback, or as the only source if Piped is disabled)
 - `AUTH_SECRET` — Auth.js JWT secret (**must** be set in production)
 - `LOG_LEVEL` — `debug` / `info` / `warn` / `error`
+- `LLM_BASE_URL`, `LLM_MODEL` — optional local AI (OpenAI-compatible `/v1` base and model id) for the home themes and the Discover row; `LLM_TIMEOUT_MS` per request (default 300000)
 
 ## Project layout
 

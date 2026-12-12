@@ -21,5 +21,9 @@ export function formatRecommendationReason(
       return "Related to videos you watched";
     case "trending":
       return "Trending now";
+    case "discovery":
+      return reason.terms && reason.terms.length > 0
+        ? `Discovery: ${reason.terms[0]}`
+        : "Discovery picked by your local AI";
   }
 }

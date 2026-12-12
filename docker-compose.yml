@@ -11,6 +11,9 @@ services:
       PIPED_BASE_URL: ${PIPED_BASE_URL:-https://pipedapi.kavin.rocks}
       INVIDIOUS_BASE_URL: ${INVIDIOUS_BASE_URL:-}
       AUTH_SECRET: ${AUTH_SECRET:-change-me-in-production}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_TIMEOUT_MS: ${LLM_TIMEOUT_MS:-}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       NEXT_TELEMETRY_DISABLED: "1"
     healthcheck:

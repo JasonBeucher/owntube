@@ -24,6 +24,7 @@ import { clearChannelInFlight } from "@/server/services/proxy/channel";
 export {
   type FetchChannelPageOptions,
   fetchChannelPage,
+  readCachedChannelFirstPage,
 } from "@/server/services/proxy/channel";
 
 import { clearShortsInFlight } from "@/server/services/proxy/shorts";

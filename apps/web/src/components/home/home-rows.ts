@@ -9,9 +9,14 @@ export const HOME_ROW_LIMITS = {
   continueWatching: 12,
   fromChannels: 16,
   forYou: 16,
+  theme: 16,
+  discover: 16,
   shorts: 18,
   trending: 20,
 } as const;
+
+/** Below this many new videos, a theme row is left out. */
+export const THEME_ROW_MIN_VIDEOS = 4;
 
 /** A history row as `history.list` returns it. */
 export type HistoryRow = {
@@ -64,11 +69,21 @@ export function buildContinueWatching(
   return items;
 }
 
+export type HomeThemeRow = {
+  theme: { id: number; name: string };
+  videos: UnifiedVideo[];
+};
+
 export type HomeRowSources = {
   /** `feed.home` pages, flattened in order. */
   feed: readonly UnifiedVideo[];
   continueWatching: readonly ContinueWatchingItem[];
+  /** Rows of the themes the local LLM built, in home order. */
+  themes: readonly HomeThemeRow[];
+  /** Latest videos of the subscriptions, when there are no theme rows. */
   fromChannels: readonly UnifiedVideo[];
+  /** Videos from unknown channels, on searches the local LLM picked. */
+  discover: readonly UnifiedVideo[];
   shorts: readonly UnifiedVideo[];
   trending: readonly UnifiedVideo[];
 };
@@ -77,8 +92,10 @@ export type HomeRows = {
   /** The first picks of the feed, in the feature at the top. */
   featured: UnifiedVideo[];
   continueWatching: ContinueWatchingItem[];
-  fromChannels: UnifiedVideo[];
   forYou: UnifiedVideo[];
+  themes: HomeThemeRow[];
+  fromChannels: UnifiedVideo[];
+  discover: UnifiedVideo[];
   shorts: UnifiedVideo[];
   trending: UnifiedVideo[];
   /** The rest of the feed, under the rows. */
@@ -88,8 +105,9 @@ export type HomeRows = {
 /**
  * Splits the sources into the home rows. Videos left part-way are reserved
  * first, so none is recommended again; then the feed fills the feature and
- * "For you" before subscriptions and trending, which load later, so the first
- * screen stays in place when they arrive. Each video appears once.
+ * "For you" before the themes, subscriptions and trending, which load later,
+ * so the first screen stays in place when they arrive. Each video appears
+ * once; a theme left with too few new videos is dropped and frees them.
  */
 export function planHomeRows(sources: HomeRowSources): HomeRows {
   const claimed = new Set<string>();
@@ -113,15 +131,31 @@ export function planHomeRows(sources: HomeRowSources): HomeRows {
   );
   const featured = take(sources.feed, HOME_ROW_LIMITS.featured);
   const forYou = take(sources.feed, HOME_ROW_LIMITS.forYou);
+  const themes: HomeThemeRow[] = [];
+  for (const row of sources.themes) {
+    const fresh = row.videos.filter((video) => !claimed.has(video.videoId));
+    if (
+      new Set(fresh.map((video) => video.videoId)).size < THEME_ROW_MIN_VIDEOS
+    ) {
+      continue;
+    }
+    themes.push({
+      theme: row.theme,
+      videos: take(fresh, HOME_ROW_LIMITS.theme),
+    });
+  }
   const fromChannels = take(sources.fromChannels, HOME_ROW_LIMITS.fromChannels);
+  const discover = take(sources.discover, HOME_ROW_LIMITS.discover);
   const shorts = take(sources.shorts, HOME_ROW_LIMITS.shorts);
   const trending = take(sources.trending, HOME_ROW_LIMITS.trending);
   const more = take(sources.feed);
   return {
     featured,
     continueWatching,
-    fromChannels,
     forYou,
+    themes,
+    fromChannels,
+    discover,
     shorts,
     trending,
     more,

@@ -9,6 +9,7 @@ import {
 } from "@/app/channel/[channelId]/channel-frame";
 import { ChannelAvatar } from "@/components/channels/channel-avatar";
 import { SubscribeButton } from "@/components/channels/subscribe-button";
+import { ChannelThemeMenu } from "@/components/themes/channel-theme-menu";
 import { Button } from "@/components/ui/button";
 import { gradientForChannelId } from "@/lib/channel-avatar";
 import { toBrowserUpstreamImageUrl } from "@/lib/channel-avatar-proxy";
@@ -147,11 +148,17 @@ export function ChannelHero({
         ) : null}
         <div className="mt-1.5 flex min-h-9 flex-wrap gap-3 md:min-h-11">
           {signedIn ? (
-            <SubscribeButton
-              channelId={channelId}
-              look="solid"
-              className="md:h-11 md:px-5 md:text-md"
-            />
+            <>
+              <SubscribeButton
+                channelId={channelId}
+                look="solid"
+                className="md:h-11 md:px-5 md:text-md"
+              />
+              <ChannelThemeMenu
+                channelId={channelId}
+                className="md:h-11 md:px-5 md:text-md"
+              />
+            </>
           ) : (
             <Button
               asChild

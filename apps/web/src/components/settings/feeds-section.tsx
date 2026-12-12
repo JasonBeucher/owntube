@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { TRENDING_REGION_OPTIONS } from "@/lib/trending-regions";
+import { trpc } from "@/trpc/react";
 
 const REGIONS_BY_NAME = [...TRENDING_REGION_OPTIONS].sort((a, b) =>
   a.label.localeCompare(b.label, "en"),
@@ -24,6 +25,38 @@ function regionOptions(current: string) {
   return REGIONS_BY_NAME.some((region) => region.code === current)
     ? REGIONS_BY_NAME
     : [{ code: current, label: current }, ...REGIONS_BY_NAME];
+}
+
+/** Themes on Home: a link when the server has a local AI, how to add one otherwise. */
+function ThemesRow() {
+  const status = trpc.themes.status.useQuery();
+  if (!status.data) return null;
+  if (!status.data.enabled) {
+    return (
+      <SettingRow
+        label="Themes"
+        description="Set LLM_BASE_URL and LLM_MODEL on the server to let a local AI sort the channels you follow into rows on Home."
+        control={() => null}
+      />
+    );
+  }
+  return (
+    <SettingRow
+      label="Themes"
+      description={`Your local AI sorts the channels you follow into rows on Home. ${status.data.themeCount} theme${status.data.themeCount === 1 ? "" : "s"}, ${status.data.classifiedCount} of ${status.data.subscriptionCount} channels sorted.`}
+      wide
+      control={({ descriptionId }) => (
+        <Button
+          asChild
+          variant="secondary"
+          className="max-sm:w-full"
+          aria-describedby={descriptionId}
+        >
+          <Link href="/themes">Manage themes</Link>
+        </Button>
+      )}
+    />
+  );
 }
 
 export function FeedsSection({
@@ -91,6 +124,7 @@ export function FeedsSection({
             </Button>
           )}
         />
+        <ThemesRow />
       </SettingsCard>
     </SettingsSection>
   );

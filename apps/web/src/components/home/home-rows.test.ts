@@ -26,7 +26,9 @@ const ids = (list: readonly { videoId: string }[]) =>
 const sources = (patch: Partial<HomeRowSources>): HomeRowSources => ({
   feed: [],
   continueWatching: [],
+  themes: [],
   fromChannels: [],
+  discover: [],
   shorts: [],
   trending: [],
   ...patch,
@@ -72,6 +74,58 @@ describe("planHomeRows", () => {
     expect(after.featured).toEqual(before.featured);
     expect(after.forYou).toEqual(before.forYou);
     expect(ids(after.fromChannels)).toEqual(["c1"]);
+  });
+
+  it("fills theme rows after For you, each video once", () => {
+    const feed = videos("f", 22);
+    const rows = planHomeRows(
+      sources({
+        feed,
+        themes: [
+          {
+            theme: { id: 1, name: "Jeux vidéo" },
+            videos: [video("f3"), ...videos("g", 5)],
+          },
+          {
+            theme: { id: 2, name: "High-tech" },
+            videos: [video("g1"), video("g2"), ...videos("t", 4)],
+          },
+        ],
+        fromChannels: [video("t1"), video("c1")],
+        discover: [video("g1"), video("d1")],
+      }),
+    );
+    expect(rows.themes.map((row) => [row.theme.name, ids(row.videos)])).toEqual(
+      [
+        ["Jeux vidéo", ["g1", "g2", "g3", "g4", "g5"]],
+        ["High-tech", ["t1", "t2", "t3", "t4"]],
+      ],
+    );
+    expect(ids(rows.fromChannels)).toEqual(["c1"]);
+    expect(ids(rows.discover)).toEqual(["d1"]);
+  });
+
+  it("drops a theme left with too few new videos and frees them", () => {
+    const rows = planHomeRows(
+      sources({
+        feed: videos("f", 22),
+        themes: [
+          {
+            theme: { id: 1, name: "Cuisine" },
+            videos: [
+              video("f1"),
+              video("f2"),
+              video("k1"),
+              video("k2"),
+              video("k2"),
+            ],
+          },
+        ],
+        trending: [video("k1")],
+      }),
+    );
+    expect(rows.themes).toEqual([]);
+    expect(ids(rows.trending)).toEqual(["k1"]);
   });
 
   it("keeps short feeds together even when sources overlap", () => {
@@ -123,6 +177,9 @@ describe("planHomeRows", () => {
     const rows = planHomeRows(
       sources({
         feed: videos("f", 60),
+        themes: [
+          { theme: { id: 1, name: "Musique" }, videos: videos("m", 40) },
+        ],
         fromChannels: videos("c", 40),
         shorts: videos("s", 40),
         trending: videos("t", 40),
@@ -130,6 +187,7 @@ describe("planHomeRows", () => {
     );
     expect(rows.featured).toHaveLength(HOME_ROW_LIMITS.featured);
     expect(rows.forYou).toHaveLength(HOME_ROW_LIMITS.forYou);
+    expect(rows.themes[0]?.videos).toHaveLength(HOME_ROW_LIMITS.theme);
     expect(rows.fromChannels).toHaveLength(HOME_ROW_LIMITS.fromChannels);
     expect(rows.shorts).toHaveLength(HOME_ROW_LIMITS.shorts);
     expect(rows.trending).toHaveLength(HOME_ROW_LIMITS.trending);

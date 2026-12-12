@@ -93,6 +93,30 @@ function readStaleChannelCache(
   };
 }
 
+/**
+ * Last cached first page of a channel's videos, fresh or expired, read
+ * without any upstream call. `fetchedAt` is in Unix seconds.
+ */
+export function readCachedChannelFirstPage(
+  db: AppDb,
+  channelId: string,
+): { page: ChannelPageResult; fetchedAt: number } | null {
+  const row = readLatestCacheRow(db, channelCacheKey({ channelId }));
+  if (!row) return null;
+  let raw: unknown;
+  try {
+    raw = JSON.parse(row.payloadJson);
+  } catch {
+    return null;
+  }
+  const parsed = cachedChannelPayloadSchema.safeParse(raw);
+  if (!parsed.success) return null;
+  return {
+    page: { ...parsed.data, sourceUsed: "cache", stale: true },
+    fetchedAt: row.fetchedAt,
+  };
+}
+
 function buildPipedChannelUrl(base: string, channelId: string): string {
   return new URL(
     `/channel/${encodeURIComponent(channelId)}`,

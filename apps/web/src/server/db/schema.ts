@@ -1,6 +1,7 @@
 import {
   index,
   integer,
+  real,
   sqliteTable,
   text,
   uniqueIndex,
@@ -206,6 +207,73 @@ export const videoShares = sqliteTable(
   (t) => [
     index("video_shares_recipient_idx").on(t.recipientId, t.createdAt),
     index("video_shares_sender_idx").on(t.senderId, t.createdAt),
+  ],
+);
+
+/**
+ * Home themes of one user, proposed by the local LLM (`source: "ai"`) or made
+ * or edited by the user (`source: "user"`). A rebuild replaces only the
+ * untouched AI themes.
+ */
+export const themes = sqliteTable(
+  "themes",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    slug: text("slug").notNull(),
+    name: text("name").notNull(),
+    description: text("description").notNull().default(""),
+    /** Channel names given to the LLM as anchors when it classifies. */
+    examplesJson: text("examples_json").notNull().default("[]"),
+    source: text("source", { enum: ["ai", "user"] })
+      .notNull()
+      .default("ai"),
+    hiddenOnHome: integer("hidden_on_home", { mode: "boolean" })
+      .notNull()
+      .default(false),
+    /** Manual order on the home page; null follows what the user watches. */
+    position: integer("position"),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (t) => [uniqueIndex("themes_user_slug_uidx").on(t.userId, t.slug)],
+);
+
+/**
+ * Theme of each subscribed channel for one user. A null `themeId` is the
+ * "Other" group. Rows with `source: "user"` are corrections the LLM never
+ * overwrites.
+ */
+export const channelThemes = sqliteTable(
+  "channel_themes",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    channelId: text("channel_id").notNull(),
+    themeId: integer("theme_id").references(() => themes.id, {
+      onDelete: "set null",
+    }),
+    secondaryThemeId: integer("secondary_theme_id").references(
+      () => themes.id,
+      { onDelete: "set null" },
+    ),
+    confidence: real("confidence"),
+    source: text("source", { enum: ["ai", "user"] })
+      .notNull()
+      .default("ai"),
+    /** What the LLM saw: a cached channel page, a fresh one, or the name only. */
+    context: text("context", { enum: ["cache", "upstream", "name"] })
+      .notNull()
+      .default("name"),
+    classifiedAt: integer("classified_at").notNull(),
+  },
+  (t) => [
+    uniqueIndex("channel_themes_user_channel_uidx").on(t.userId, t.channelId),
+    index("channel_themes_theme_idx").on(t.themeId),
   ],
 );
 
