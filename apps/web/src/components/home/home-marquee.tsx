@@ -4,12 +4,7 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import { formatRuntime } from "@/components/home/home-rows";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import {
-  IconChevronLeft,
-  IconChevronRight,
-  IconPlay,
-} from "@/components/ui/icons";
+import { IconChevronLeft, IconChevronRight } from "@/components/ui/icons";
 import { Skeleton } from "@/components/ui/skeleton";
 import { VideoThumbnailImage } from "@/components/ui/video-card";
 import { VideoCardMenu } from "@/components/videos/video-card-menu";
@@ -60,6 +55,12 @@ function FeatureSlide({
     .filter(Boolean)
     .join(" · ");
   const loading = position === 0 ? "eager" : "lazy";
+  const actionVideo = {
+    videoId: video.videoId,
+    title: video.title,
+    channelId: video.channelId,
+    channelName: video.channelName,
+  };
 
   return (
     // Always dark: the text sits on a scrim whatever the page theme.
@@ -69,7 +70,7 @@ function FeatureSlide({
       aria-label={`${position + 1} of ${count}`}
       inert={!active}
       className={cn(
-        "relative isolate flex shrink-0 basis-full snap-start flex-col overflow-hidden rounded-panel bg-[rgb(var(--scrim))] text-fg",
+        "group relative isolate flex shrink-0 basis-full snap-start flex-col overflow-hidden rounded-panel bg-[rgb(var(--scrim))] text-fg",
         SLIDE_FRAME,
       )}
     >
@@ -107,6 +108,18 @@ function FeatureSlide({
         aria-hidden="true"
         className="absolute inset-0"
       />
+      {/* The quick actions of a thumbnail, in the slide's corner. */}
+      {signedIn ? (
+        <div className="absolute top-3 right-3 z-10 flex gap-2 md:top-4 md:right-4">
+          <WatchLaterButton video={actionVideo} />
+          <VideoCardMenu
+            appearance="overlay"
+            recommended={recommended}
+            reason={reason}
+            video={actionVideo}
+          />
+        </div>
+      ) : null}
 
       <div className="pointer-events-none relative mt-auto flex flex-col items-center gap-2 px-5 pt-3 pb-5 text-center md:px-[8%] md:pb-[clamp(20px,2.6vw,40px)] [&_a]:pointer-events-auto [&_button]:pointer-events-auto">
         {video.isLive || byline ? (
@@ -121,43 +134,6 @@ function FeatureSlide({
         {reason ? (
           <p className="text-sm text-reason md:text-md">{reason}</p>
         ) : null}
-        <div className="mt-2 flex items-center gap-2.5">
-          <Button
-            asChild
-            variant="primary"
-            size="lg"
-            className="h-11 px-7 md:h-12"
-          >
-            <Link href={href}>
-              <IconPlay size={18} />
-              Play
-            </Link>
-          </Button>
-          {signedIn ? (
-            <>
-              <WatchLaterButton
-                appearance="feature"
-                video={{
-                  videoId: video.videoId,
-                  title: video.title,
-                  channelId: video.channelId,
-                  channelName: video.channelName,
-                }}
-              />
-              <VideoCardMenu
-                appearance="hero"
-                recommended={recommended}
-                reason={reason}
-                video={{
-                  videoId: video.videoId,
-                  title: video.title,
-                  channelId: video.channelId,
-                  channelName: video.channelName,
-                }}
-              />
-            </>
-          ) : null}
-        </div>
       </div>
     </article>
   );

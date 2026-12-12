@@ -32,8 +32,8 @@ export function VideoCardMenu({
   video: ActionVideo;
   reason?: string | null;
   recommended?: boolean;
-  /** `card` sits beside a card title; `hero` is a glass button over artwork. */
-  appearance?: "card" | "hero";
+  /** `card` sits beside a card title; `overlay` sits over artwork. */
+  appearance?: "card" | "overlay";
 }) {
   // Interaction state loads once the pointer or focus reaches the button, so
   // a page of cards doesn't fetch it for every video.
@@ -50,14 +50,13 @@ export function VideoCardMenu({
           <IconButton
             {...triggerProps}
             label="More options"
-            variant={appearance === "hero" ? "glass" : "ghost"}
-            size={appearance === "hero" ? "md" : "sm"}
+            variant={appearance === "overlay" ? "overlay" : "ghost"}
+            size="sm"
             onPointerEnter={arm}
             onFocus={arm}
             className={cn(
-              appearance === "hero" && "md:size-12",
-              appearance === "card" &&
-                "text-muted hover:text-fg [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-focus-within:opacity-100 [@media(hover:hover)]:group-hover:opacity-100",
+              "[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-focus-within:opacity-100 [@media(hover:hover)]:group-hover:opacity-100",
+              appearance === "card" && "text-muted hover:text-fg",
             )}
           >
             <IconMore />

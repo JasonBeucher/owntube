@@ -136,11 +136,7 @@ export function FeedVideoCard({
         date: meta !== "views",
       })}
       reason={reason}
-      overlayAction={
-        signedIn ? (
-          <WatchLaterButton appearance="corner" video={actionVideo} />
-        ) : null
-      }
+      overlayAction={signedIn ? <WatchLaterButton video={actionVideo} /> : null}
       actions={
         signedIn ? (
           <VideoCardMenu
