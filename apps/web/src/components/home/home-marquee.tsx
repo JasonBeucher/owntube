@@ -1,8 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { formatRuntime } from "@/components/home/home-rows";
+import {
+  buildLoopTrack,
+  loopedScrollLeft,
+} from "@/components/home/marquee-loop";
 import { Badge } from "@/components/ui/badge";
 import { IconChevronLeft, IconChevronRight } from "@/components/ui/icons";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -15,16 +19,28 @@ import { formatViews } from "@/lib/video-display";
 import type { UnifiedVideo } from "@/server/services/proxy.types";
 
 /**
- * A slide's frame: the 16:9 of a thumbnail, as wide as the page allows while
- * staying within the screen's height. Phones stack the still over the text
- * instead.
+ * On wider screens a slide has the 16:9 of a thumbnail, as wide as the screen's
+ * height allows and never more than 84% of the carousel, so the previous and
+ * next slides show on both sides. Set on a container (`@container`): `cqw` is
+ * the carousel's width. Phones show one slide at a time.
  */
-const SLIDE_FRAME =
-  "w-full md:aspect-video md:w-[min(100%,calc(min(760px,72svh)*16/9))]";
+const SLIDE_WIDTH = "md:[--slide-w:min(84cqw,calc(min(760px,72svh)*16/9))]";
 
 /** Darkens the artwork under the text, whatever the page theme. */
 const SLIDE_SCRIM =
   "bg-[linear-gradient(0deg,rgb(var(--scrim)/0.94)_0%,rgb(var(--scrim)/0.72)_30%,rgb(var(--scrim)/0.18)_62%,transparent_85%)]";
+
+/** Quiet time after the last scroll event before the loop wraps around. */
+const SETTLE_MS = 140;
+
+/** Distance between two slides of the strip. */
+function stride(strip: HTMLElement): number {
+  const [first, second] = strip.children;
+  if (!(first instanceof HTMLElement) || !(second instanceof HTMLElement)) {
+    return strip.clientWidth;
+  }
+  return second.offsetLeft - first.offsetLeft;
+}
 
 function watchHref(videoId: string): string {
   return `/watch/${encodeURIComponent(videoId)}`;
@@ -34,16 +50,23 @@ function FeatureSlide({
   video,
   position,
   count,
-  active,
+  selected,
+  copy,
   signedIn,
   recommended,
+  onSelect,
 }: {
   video: UnifiedVideo;
   position: number;
   count: number;
-  active: boolean;
+  /** The slide in the middle: the only one that takes focus and clicks. */
+  selected: boolean;
+  /** A loop copy, hidden from assistive technologies. */
+  copy: boolean;
   signedIn: boolean;
   recommended: boolean;
+  /** Brings a side slide to the middle. */
+  onSelect: () => void;
 }) {
   const href = watchHref(video.videoId);
   const reason = video.recommendationReason
@@ -56,7 +79,7 @@ function FeatureSlide({
   const byline = [video.channelName, runtime, formatViews(video.viewCount)]
     .filter(Boolean)
     .join(" · ");
-  const loading = position === 0 ? "eager" : "lazy";
+  const loading = position === 0 && !copy ? "eager" : "lazy";
   const actionVideo = {
     videoId: video.videoId,
     title: video.title,
@@ -65,18 +88,20 @@ function FeatureSlide({
   };
 
   return (
-    // Each slide takes the strip's width; the frame is centred in it.
-    <div className="flex shrink-0 basis-full snap-start justify-center">
+    <div
+      aria-hidden={copy || undefined}
+      className={cn(
+        "relative shrink-0 basis-full snap-start transition-opacity duration-300 md:w-[var(--slide-w)] md:basis-auto md:snap-center",
+        !selected && "md:opacity-45 md:hover:opacity-70",
+      )}
+    >
       {/* Always dark: the text sits on a scrim whatever the page theme. */}
       <article
         data-theme="dark"
-        aria-roledescription="slide"
-        aria-label={`${position + 1} of ${count}`}
-        inert={!active}
-        className={cn(
-          "group relative isolate flex flex-col overflow-hidden rounded-panel bg-[rgb(var(--scrim))] text-fg",
-          SLIDE_FRAME,
-        )}
+        aria-roledescription={copy ? undefined : "slide"}
+        aria-label={copy ? undefined : `${position + 1} of ${count}`}
+        inert={!selected || copy}
+        className="group relative isolate flex w-full flex-col overflow-hidden rounded-panel bg-[rgb(var(--scrim))] text-fg md:aspect-video"
       >
         {/* On phones, a blurred copy of the still tints the text under it. */}
         <div aria-hidden="true" className="absolute inset-0 -z-10 md:hidden">
@@ -89,7 +114,7 @@ function FeatureSlide({
           />
         </div>
         {/* The still itself, never cropped: on top on phones, filling the
-          frame on wider screens. */}
+            frame on wider screens. */}
         <div
           aria-hidden="true"
           className="relative aspect-video w-full md:absolute md:inset-0 md:aspect-auto md:h-full"
@@ -140,14 +165,26 @@ function FeatureSlide({
           ) : null}
         </div>
       </article>
+      {/* A side slide is a preview: a click brings it to the middle. The
+          arrows and the dots do the same from the keyboard. */}
+      {selected ? null : (
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-hidden="true"
+          onClick={onSelect}
+          className="absolute inset-0 z-20 cursor-pointer rounded-panel"
+        />
+      )}
     </div>
   );
 }
 
 /**
- * The first picks of a feed as a carousel of large thumbnails: swipe, scroll, the
- * side arrows or the dots move between them. Only the slide in view takes
- * focus and clicks.
+ * The first picks of a feed as a looping carousel of large thumbnails, the
+ * previous and next ones showing on the sides: swipe, scroll, the side
+ * slides, the arrows or the dots move between them. Only the slide in the
+ * middle takes focus and clicks.
  */
 export function HomeMarquee({
   videos,
@@ -162,21 +199,31 @@ export function HomeMarquee({
   label?: string;
 }) {
   const stripRef = useRef<HTMLDivElement>(null);
-  const [active, setActive] = useState(0);
-  const current = Math.min(active, videos.length - 1);
+  const settleTimer = useRef<number | null>(null);
+  const track = buildLoopTrack(videos, (video) => video.videoId);
+  const startIndex = track.findIndex((slide) => !slide.copy);
+  const [selectedIndex, setSelectedIndex] = useState(startIndex);
+  const selected = Math.min(Math.max(selectedIndex, 0), track.length - 1);
+  const current = track[selected]?.position ?? 0;
 
-  function stride(strip: HTMLElement): number {
-    const [first, second] = strip.children;
-    if (!(first instanceof HTMLElement) || !(second instanceof HTMLElement)) {
-      return strip.clientWidth;
-    }
-    return second.offsetLeft - first.offsetLeft;
-  }
-
-  function show(index: number) {
+  // Opens on the first original, past the copy that precedes it.
+  useLayoutEffect(() => {
     const strip = stripRef.current;
-    if (!strip || videos.length === 0) return;
-    const target = (index + videos.length) % videos.length;
+    if (strip && startIndex > 0) strip.scrollLeft = startIndex * stride(strip);
+  }, [startIndex]);
+
+  useEffect(
+    () => () => {
+      if (settleTimer.current !== null)
+        window.clearTimeout(settleTimer.current);
+    },
+    [],
+  );
+
+  function show(trackIndex: number) {
+    const strip = stripRef.current;
+    if (!strip || track.length === 0) return;
+    const target = Math.min(Math.max(trackIndex, 0), track.length - 1);
     const reduceMotion = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
     ).matches;
@@ -189,30 +236,41 @@ export function HomeMarquee({
   function onScroll() {
     const strip = stripRef.current;
     if (!strip) return;
-    const index = Math.round(strip.scrollLeft / stride(strip));
-    setActive(Math.min(videos.length - 1, Math.max(0, index)));
+    const step = stride(strip);
+    setSelectedIndex(Math.round(strip.scrollLeft / step));
+    if (settleTimer.current !== null) window.clearTimeout(settleTimer.current);
+    settleTimer.current = window.setTimeout(() => {
+      const wrapped = loopedScrollLeft(
+        strip.scrollLeft,
+        stride(strip),
+        videos.length,
+      );
+      if (wrapped !== null) strip.scrollLeft = wrapped;
+    }, SETTLE_MS);
   }
 
   return (
     <section
       aria-roledescription="carousel"
       aria-label={label}
-      className="relative"
+      className={cn("@container relative", SLIDE_WIDTH)}
     >
       <div
         ref={stripRef}
         onScroll={onScroll}
-        className="gutter gutter-scroll no-scrollbar flex snap-x snap-mandatory gap-4 overflow-x-auto overscroll-x-contain"
+        className="no-scrollbar flex snap-x snap-mandatory gap-4 overflow-x-auto overscroll-x-contain max-md:gutter max-md:gutter-scroll md:px-[calc((100cqw-var(--slide-w))/2)]"
       >
-        {videos.map((video, index) => (
+        {track.map((slide, index) => (
           <FeatureSlide
-            key={video.videoId}
-            video={video}
-            position={index}
+            key={slide.key}
+            video={slide.item}
+            position={slide.position}
             count={videos.length}
-            active={index === current}
+            selected={index === selected}
+            copy={slide.copy}
             signedIn={signedIn}
             recommended={recommended}
+            onSelect={() => show(index)}
           />
         ))}
       </div>
@@ -221,7 +279,7 @@ export function HomeMarquee({
           <button
             type="button"
             aria-label="Previous featured video"
-            onClick={() => show(current - 1)}
+            onClick={() => show(selected - 1)}
             className="absolute top-0 bottom-10 left-0 hidden w-12 place-items-center text-fg-2 hover:bg-raised/40 hover:text-fg lg:grid"
           >
             <IconChevronLeft />
@@ -229,7 +287,7 @@ export function HomeMarquee({
           <button
             type="button"
             aria-label="Next featured video"
-            onClick={() => show(current + 1)}
+            onClick={() => show(selected + 1)}
             className="absolute top-0 right-0 bottom-10 hidden w-12 place-items-center text-fg-2 hover:bg-raised/40 hover:text-fg lg:grid"
           >
             <IconChevronRight />
@@ -241,7 +299,7 @@ export function HomeMarquee({
                 type="button"
                 aria-label={`Show featured video ${index + 1}: ${video.title}`}
                 aria-current={index === current ? "true" : undefined}
-                onClick={() => show(index)}
+                onClick={() => show(index + startIndex)}
                 className="grid h-8 min-w-4 place-items-center"
               >
                 <span
@@ -264,8 +322,11 @@ export function HomeMarquee({
 
 export function HomeMarqueeSkeleton() {
   return (
-    <div aria-hidden="true" className="gutter flex justify-center pb-10">
-      <Skeleton className={cn("aspect-[10/11] rounded-panel", SLIDE_FRAME)} />
+    <div
+      aria-hidden="true"
+      className={cn("@container pb-10 max-md:gutter", SLIDE_WIDTH)}
+    >
+      <Skeleton className="mx-auto aspect-[10/11] w-full rounded-panel md:aspect-video md:w-[var(--slide-w)]" />
     </div>
   );
 }
