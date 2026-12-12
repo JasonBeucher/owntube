@@ -89,7 +89,10 @@ function FeatureSlide({
     .filter(Boolean)
     .join(" · ");
   const selected = place === "middle";
-  const loading = position === 0 && !copy ? "eager" : "lazy";
+  // Every still loads with the page, the first one ahead of the others: the
+  // carousel tops the page, and a loop copy must already show its picture
+  // when it comes into view rather than start loading it there.
+  const fetchPriority = position === 0 && !copy ? "high" : "low";
   const actionVideo = {
     videoId: video.videoId,
     title: video.title,
@@ -123,7 +126,8 @@ function FeatureSlide({
             videoId={video.videoId}
             url={video.thumbnailUrl}
             variant="hero"
-            loading={loading}
+            loading="eager"
+            fetchPriority={fetchPriority}
             className="scale-110 opacity-60 blur-2xl"
           />
         </div>
@@ -137,7 +141,8 @@ function FeatureSlide({
             videoId={video.videoId}
             url={video.thumbnailUrl}
             variant="hero"
-            loading={loading}
+            loading="eager"
+            fetchPriority={fetchPriority}
           />
         </div>
         <div

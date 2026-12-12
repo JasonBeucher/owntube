@@ -41,12 +41,15 @@ export function VideoThumbnailImage({
   url,
   variant = "default",
   loading = "lazy",
+  fetchPriority = loading === "eager" ? "high" : undefined,
   className,
 }: {
   videoId: string;
   url?: string;
   variant?: ThumbnailVariant;
   loading?: "lazy" | "eager";
+  /** Defaults to high for an eager still, the browser's choice otherwise. */
+  fetchPriority?: "high" | "low";
   className?: string;
 }) {
   const src = thumbnailSource(url, videoId, variant);
@@ -57,7 +60,7 @@ export function VideoThumbnailImage({
       src={src}
       alt=""
       loading={loading}
-      fetchPriority={loading === "eager" ? "high" : undefined}
+      fetchPriority={fetchPriority}
       decoding="async"
       data-thumbnail-variant={variant === "short" ? "short" : undefined}
       onError={(event) => applyVideoThumbnailImgError(event.currentTarget)}
