@@ -9,13 +9,18 @@ import {
 } from "@/components/home/home-rows";
 import { Rail, RailItem } from "@/components/ui/rail";
 import { Skeleton } from "@/components/ui/skeleton";
-import { VideoCard, VideoCardSkeleton } from "@/components/ui/video-card";
+import {
+  VideoCard,
+  VideoCardSkeleton,
+  VideoThumbnail,
+} from "@/components/ui/video-card";
 import { VideoCardMenu } from "@/components/videos/video-card-menu";
-import { gradientForChannelId, initialsFromLabel } from "@/lib/channel-avatar";
-import { toBrowserChannelAvatarUrl } from "@/lib/channel-avatar-proxy";
 import { formatRecommendationReason } from "@/lib/recommendation-reason";
 import { formatViews } from "@/lib/video-display";
+import { useHoverPreview } from "@/player/react/use-hover-preview";
+import { HoverPreview } from "@/player/ui/hover-preview";
 import type { UnifiedVideo } from "@/server/services/proxy.types";
+import styles from "./home.module.css";
 
 /** Card widths in a row: about four and a half 16:9 cards on a laptop. */
 const LANDSCAPE_ITEM = "w-[clamp(220px,21vw,320px)]";
@@ -147,31 +152,57 @@ export function FeedVideoCard({
   );
 }
 
+function ResumeCard({ video }: { video: ContinueWatchingItem }) {
+  const preview = useHoverPreview(video);
+  return (
+    <Link
+      className={styles.resume}
+      href={watchHref(video.videoId)}
+      title={video.title}
+      {...preview.handlers}
+    >
+      <VideoThumbnail video={video}>
+        <HoverPreview engine={preview.engine} showing={preview.showing} />
+        {video.progress > 0 ? (
+          <span aria-hidden="true" className={styles.progress}>
+            <span style={{ width: `${100 * video.progress}%` }} />
+          </span>
+        ) : null}
+      </VideoThumbnail>
+      <div>
+        <h3>{video.title}</h3>
+        <span>
+          {video.remainingSeconds !== null
+            ? formatTimeLeft(video.remainingSeconds)
+            : video.channelName}
+        </span>
+      </div>
+    </Link>
+  );
+}
+
 export function ContinueWatchingRail({
   items,
 }: {
-  items: readonly ContinueWatchingItem[];
+  items?: readonly ContinueWatchingItem[];
 }) {
   return (
-    <Rail title="Continue watching" seeAllHref="/library">
-      {items.map((item) => (
-        <RailItem key={item.videoId} className={LANDSCAPE_ITEM}>
-          <VideoCard
-            href={watchHref(item.videoId)}
-            video={{
-              videoId: item.videoId,
-              title: item.title,
-              thumbnailUrl: item.thumbnailUrl,
-            }}
-            progress={item.progress}
-            meta={
-              item.remainingSeconds !== null
-                ? formatTimeLeft(item.remainingSeconds)
-                : item.channelName
-            }
-          />
-        </RailItem>
-      ))}
+    <Rail
+      title="Continue watching"
+      seeAllHref="/library"
+      className={styles.resumeRail}
+    >
+      {items
+        ? items.map((video) => (
+            <RailItem key={video.videoId} className={styles.resumeItem}>
+              <ResumeCard video={video} />
+            </RailItem>
+          ))
+        : SKELETON_KEYS.slice(0, 3).map((key) => (
+            <RailItem key={key} className={styles.resumeItem}>
+              <Skeleton className="h-24" />
+            </RailItem>
+          ))}
     </Rail>
   );
 }
@@ -188,66 +219,6 @@ export function ShortsRail({ videos }: { videos: readonly UnifiedVideo[] }) {
             video={video}
             meta={formatViews(video.viewCount)}
           />
-        </RailItem>
-      ))}
-    </Rail>
-  );
-}
-
-export type SubscribedChannel = {
-  channelId: string;
-  channelName: string;
-  avatarUrl: string | null;
-};
-
-function ChannelTile({ channel }: { channel: SubscribedChannel }) {
-  const avatar = toBrowserChannelAvatarUrl(channel.avatarUrl);
-  const initial = initialsFromLabel(channel.channelName).charAt(0);
-  return (
-    <Link
-      href={`/channel/${encodeURIComponent(channel.channelId)}`}
-      className="relative flex h-28 flex-col justify-between overflow-hidden rounded-card p-3.5 text-white"
-      style={{ background: gradientForChannelId(channel.channelId) }}
-    >
-      {/* Mutes the brand gradients so a row of tiles stays calm. */}
-      <span
-        aria-hidden="true"
-        className="absolute inset-0 bg-[rgb(var(--scrim)/0.55)]"
-      />
-      <span
-        aria-hidden="true"
-        className="absolute -top-1 right-3 font-display text-[64px] leading-none font-extrabold text-white/15"
-      >
-        {initial}
-      </span>
-      {avatar ? (
-        // biome-ignore lint/performance/noImgElement: channel avatar through the app's avatar proxy.
-        <img
-          src={avatar}
-          alt=""
-          loading="lazy"
-          className="relative size-9 rounded-full bg-white/10 object-cover"
-        />
-      ) : (
-        <span aria-hidden="true" />
-      )}
-      <span className="relative truncate font-display text-lg leading-tight font-bold">
-        {channel.channelName}
-      </span>
-    </Link>
-  );
-}
-
-export function ChannelsRail({
-  channels,
-}: {
-  channels: readonly SubscribedChannel[];
-}) {
-  return (
-    <Rail title="Your channels" seeAllHref="/subscriptions">
-      {channels.map((channel) => (
-        <RailItem key={channel.channelId} className={CHANNEL_ITEM}>
-          <ChannelTile channel={channel} />
         </RailItem>
       ))}
     </Rail>

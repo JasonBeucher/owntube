@@ -1,3 +1,5 @@
+name: owntube
+
 services:
   app:
     container_name: owntube

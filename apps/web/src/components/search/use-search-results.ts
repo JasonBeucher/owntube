@@ -17,9 +17,10 @@ const SEARCH_STALE_MS = 5 * 60_000;
 
 /**
  * The pages of `search.videos` for `q`, starting from the page the server
- * rendered. When that one failed, nothing is fetched until `retry`.
+ * rendered, or fetching on mount for a topic. A failed server request
+ * (explicit null) waits for a retry.
  */
-export function useSearchResults(q: string, first: SearchVideosResult | null) {
+export function useSearchResults(q: string, first?: SearchVideosResult | null) {
   const utils = trpc.useUtils();
   const [retried, setRetried] = useState(false);
   const query = useInfiniteQuery({

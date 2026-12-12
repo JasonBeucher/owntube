@@ -1,30 +1,39 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useMemo } from "react";
-import { HomeHero, HomeHeroSkeleton } from "@/components/home/home-hero";
-import { HomeMoreGrid } from "@/components/home/home-more-grid";
+import { FeedEnd } from "@/components/home/feed-end";
 import {
-  ChannelsRail,
+  type FeedView,
+  GridControls,
+  GridSkeleton,
+  HomeGrid,
+  useFeedView,
+} from "@/components/home/home-grid";
+import {
   ContinueWatchingRail,
   RailSkeleton,
   ShortsRail,
   VideoRail,
 } from "@/components/home/home-rails";
 import { planHomeRows } from "@/components/home/home-rows";
+import { getTopic, type HomeTopic } from "@/components/home/home-topics";
 import {
   useContinueWatching,
   useHomeFeed,
 } from "@/components/home/use-home-feed";
+import { useSearchResults } from "@/components/search/use-search-results";
 import { Button } from "@/components/ui/button";
 import { IconWarning } from "@/components/ui/icons";
-import { cn } from "@/lib/utils";
+import type { UnifiedVideo } from "@/server/services/proxy.types";
 import { trpc } from "@/trpc/react";
+import styles from "./home.module.css";
 
 const SUBSCRIPTION_FEED_LIMIT = 24;
 const SHORTS_LIMIT = 18;
 const TRENDING_LIMIT = 24;
-const CHANNELS_LIMIT = 30;
+
 /** Shorts and trending change slowly; keep them for a while between visits. */
 const SLOW_ROW_STALE_MS = 5 * 60_000;
 
@@ -52,7 +61,7 @@ function FeedError({
     >
       <IconWarning className="shrink-0 text-warn" />
       <p className="min-w-0 flex-1 text-md">
-        Recommendations couldn't load.{" "}
+        Couldn't load videos.{" "}
         <span className="text-muted">
           {message || "The video source may be slow or unreachable."}
         </span>
@@ -79,20 +88,123 @@ function EmptyHome() {
   );
 }
 
-/**
- * The home page: a featured video, then rows from history, subscriptions,
- * recommendations, Shorts and trending, then the rest of the feed as a
- * grid. Rows a visitor without an account can't have are left out; each row
- * shows a placeholder while its source loads and disappears when empty.
- */
-export function HomeFeed({
+type HomeProps = { region: string; signedIn: boolean };
+type ViewProps = { view: FeedView; setView: (view: FeedView) => void };
+
+function Heading({
+  title,
+  topic,
+  personalized = false,
+  videos,
+  view,
+  setView,
+}: {
+  title: string;
+  topic?: HomeTopic;
+  personalized?: boolean;
+  videos: UnifiedVideo[];
+} & ViewProps) {
+  return (
+    <div className={styles.toolbar}>
+      <h2 className={styles.heading}>
+        <svg
+          width="26"
+          height="26"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          {topic ? (
+            <path d={topic.path} />
+          ) : personalized ? (
+            <path d="M10 3c1.2 6.7 2.4 8 9 9-6.6 1-7.8 2.3-9 9-1.2-6.7-2.4-8-9-9 6.6-1 7.8-2.3 9-9M20 2v5m-2.5-2.5h5" />
+          ) : (
+            <path d="M21 6 13 14 9 10 2 17M14 6h7v7" />
+          )}
+        </svg>
+        {title}
+      </h2>
+      {videos.length > 0 ? (
+        <GridControls videos={videos} view={view} setView={setView} />
+      ) : null}
+    </div>
+  );
+}
+
+function TopicFeed({
+  topic,
+  signedIn,
+  ...display
+}: { topic: HomeTopic; signedIn: boolean } & ViewProps) {
+  const { query, videos, stale } = useSearchResults(topic.query);
+  return (
+    <>
+      <Heading title={topic.label} topic={topic} videos={videos} {...display} />
+      {query.isPending ? <GridSkeleton /> : null}
+      {stale ? (
+        <p className="text-sm text-warn">
+          Showing saved results while the source is unavailable.
+        </p>
+      ) : null}
+      {query.isError && !query.data ? (
+        <FeedError
+          message={query.error.message}
+          retrying={query.isFetching}
+          onRetry={() => void query.refetch()}
+        />
+      ) : null}
+      {query.data && !videos.length && !query.hasNextPage ? (
+        <EmptyHome />
+      ) : null}
+      {videos.length ? (
+        <HomeGrid
+          videos={videos}
+          view={display.view}
+          signedIn={signedIn}
+          eager
+        />
+      ) : null}
+      <FeedEnd query={query} />
+    </>
+  );
+}
+
+export function HomeFeed({ region, signedIn }: HomeProps) {
+  const topic = getTopic(useSearchParams().get("topic"));
+  const { view, setView } = useFeedView();
+  return (
+    <div className={styles.page}>
+      {topic ? (
+        <TopicFeed
+          key={topic.id}
+          topic={topic}
+          signedIn={signedIn}
+          view={view}
+          setView={setView}
+        />
+      ) : (
+        <DiscoveryFeed
+          region={region}
+          signedIn={signedIn}
+          view={view}
+          setView={setView}
+        />
+      )}
+    </div>
+  );
+}
+
+function DiscoveryFeed({
   region,
   signedIn,
-}: {
-  region: string;
-  signedIn: boolean;
-}) {
-  const { feed, videos, kind, coldStart } = useHomeFeed(region);
+  view,
+  setView,
+}: HomeProps & ViewProps) {
+  const { feed, videos, kind } = useHomeFeed(region);
   const continueWatching = useContinueWatching(signedIn);
   const subscriptionFeed =
     trpc.subscriptions.mergedFeedInfinite.useInfiniteQuery(
@@ -111,11 +223,6 @@ export function HomeFeed({
     { region, limit: TRENDING_LIMIT },
     { enabled: signedIn, staleTime: SLOW_ROW_STALE_MS, retry: shouldRetry },
   );
-  const channels = trpc.subscriptions.listSidebar.useQuery(
-    { limit: CHANNELS_LIMIT },
-    { enabled: signedIn },
-  );
-
   const fromChannels = subscriptionFeed.data?.pages[0]?.videos;
   const rows = useMemo(
     () =>
@@ -130,128 +237,96 @@ export function HomeFeed({
   );
 
   const personalized = kind === "personalized";
-  const feedPending = feed.isPending;
-  const nothingAtAll =
-    !feedPending &&
-    !feed.isError &&
-    rows.hero === null &&
-    !shorts.isPending &&
-    rows.shorts.length === 0;
-
-  const forYouSubtitle = personalized
-    ? coldStart
-      ? "Still learning what you like. Every video you watch shapes this row."
-      : undefined
-    : `Popular in ${region} right now. Sign in for picks from your own history.`;
-
+  const extraPending =
+    shorts.isPending ||
+    (signedIn && (subscriptionFeed.isPending || trending.isPending));
+  const splitGrid =
+    extraPending ||
+    rows.shorts.length > 0 ||
+    rows.fromChannels.length > 0 ||
+    rows.trending.length > 0;
+  const picks = [...rows.forYou, ...rows.more];
+  const empty =
+    !splitGrid &&
+    !continueWatching.pending &&
+    !rows.continueWatching.length &&
+    !picks.length &&
+    feed.isSuccess &&
+    !feed.hasNextPage;
   return (
-    <div className="flex flex-col pb-6">
-      <h1 className="sr-only">Home</h1>
-      {rows.hero ? (
-        <HomeHero
-          video={rows.hero}
+    <>
+      {continueWatching.pending ? (
+        <ContinueWatchingRail />
+      ) : rows.continueWatching.length > 0 ? (
+        <ContinueWatchingRail items={rows.continueWatching} />
+      ) : null}
+      {feed.isError && !feed.isFetchNextPageError ? (
+        <FeedError
+          message={feed.error.message}
+          retrying={feed.isFetching}
+          onRetry={() => void feed.refetch()}
+        />
+      ) : null}
+      {feed.isPending || picks.length > 0 ? (
+        <Heading
+          title={signedIn ? "For you" : "Trending now"}
+          personalized={signedIn}
+          videos={picks}
+          view={view}
+          setView={setView}
+        />
+      ) : null}
+      {feed.isPending ? (
+        <GridSkeleton />
+      ) : picks.length > 0 ? (
+        <HomeGrid
+          videos={splitGrid ? rows.forYou : picks}
+          view={view}
           signedIn={signedIn}
           recommended={personalized}
+          eager
         />
-      ) : feedPending ? (
-        <HomeHeroSkeleton />
-      ) : (
-        // Room for the header the hero would otherwise run under.
-        <div className="h-20 md:h-28" />
-      )}
-
-      <div
-        className={cn(
-          "relative mt-7 flex flex-col gap-9 md:gap-11",
-          // On wide screens the first row tucks under the hero's faded edge.
-          rows.hero || feedPending ? "md:-mt-[72px]" : "md:mt-0",
-        )}
-      >
-        {feed.isError ? (
-          <FeedError
-            message={feed.error.message}
-            retrying={feed.isFetching}
-            onRetry={() => void feed.refetch()}
-          />
-        ) : null}
-
-        {signedIn ? (
-          continueWatching.pending ? (
-            <RailSkeleton title="Continue watching" />
-          ) : rows.continueWatching.length > 0 ? (
-            <ContinueWatchingRail items={rows.continueWatching} />
-          ) : null
-        ) : null}
-
-        {signedIn ? (
-          subscriptionFeed.isPending ? (
-            <RailSkeleton title="New from your channels" />
-          ) : rows.fromChannels.length > 0 ? (
-            <VideoRail
-              title="New from your channels"
-              seeAllHref="/subscriptions"
-              videos={rows.fromChannels}
-              signedIn={signedIn}
-            />
-          ) : null
-        ) : null}
-
-        {feedPending ? (
-          <RailSkeleton title={signedIn ? "For you" : "Trending"} />
-        ) : rows.forYou.length > 0 ? (
-          <VideoRail
-            title={personalized ? "For you" : "Trending"}
-            subtitle={forYouSubtitle}
-            videos={rows.forYou}
-            meta={personalized ? "reason" : "views"}
-            signedIn={signedIn}
-            recommended={personalized}
-          />
-        ) : null}
-
-        {shorts.isPending ? (
-          <RailSkeleton title="Shorts" orientation="portrait" />
-        ) : rows.shorts.length > 0 ? (
-          <ShortsRail videos={rows.shorts} />
-        ) : null}
-
-        {signedIn ? (
-          trending.isPending ? (
-            <RailSkeleton title="Trending" />
-          ) : rows.trending.length > 0 ? (
-            <VideoRail
-              title="Trending"
-              subtitle={`Popular in ${region} right now`}
-              videos={rows.trending}
-              meta="views"
-              signedIn={signedIn}
-            />
-          ) : null
-        ) : null}
-
-        {signedIn ? (
-          channels.isPending ? (
-            <RailSkeleton title="Your channels" orientation="channel" />
-          ) : channels.data && channels.data.length > 0 ? (
-            <ChannelsRail channels={channels.data} />
-          ) : null
-        ) : null}
-
-        {nothingAtAll ? <EmptyHome /> : null}
-
-        {feedPending ? null : (
-          <HomeMoreGrid
-            title={personalized ? "More for you" : "More trending"}
+      ) : null}
+      {signedIn && subscriptionFeed.isPending ? (
+        <RailSkeleton title="New from your channels" />
+      ) : rows.fromChannels.length ? (
+        <VideoRail
+          title="New from your channels"
+          seeAllHref="/subscriptions"
+          videos={rows.fromChannels}
+          signedIn={signedIn}
+        />
+      ) : null}
+      {shorts.isPending ? (
+        <RailSkeleton title="Shorts" orientation="portrait" />
+      ) : rows.shorts.length ? (
+        <ShortsRail videos={rows.shorts} />
+      ) : null}
+      {signedIn && trending.isPending ? (
+        <RailSkeleton title="Trending now" />
+      ) : rows.trending.length ? (
+        <VideoRail
+          title="Trending now"
+          videos={rows.trending}
+          meta="views"
+          signedIn={signedIn}
+        />
+      ) : null}
+      {splitGrid && rows.more.length ? (
+        <section>
+          <h2 className={styles.heading}>
+            {personalized ? "More for you" : "More trending"}
+          </h2>
+          <HomeGrid
             videos={rows.more}
+            view={view}
             signedIn={signedIn}
             recommended={personalized}
-            hasNextPage={feed.hasNextPage}
-            isFetchingNextPage={feed.isFetchingNextPage}
-            isFetching={feed.isFetching}
-            fetchNextPage={feed.fetchNextPage}
           />
-        )}
-      </div>
-    </div>
+        </section>
+      ) : null}
+      {empty ? <EmptyHome /> : null}
+      <FeedEnd query={feed} />
+    </>
   );
 }

@@ -14,3 +14,7 @@ apps/tv
 packages
 # Local agent tooling, including git worktrees with their own node_modules
 .claude
+# Personal data and local archives, never part of the image
+youtube-takeout
+logs
+apps/web/logs

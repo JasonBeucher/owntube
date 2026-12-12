@@ -1,8 +1,11 @@
 "use client";
 
+import { Barlow_Condensed } from "next/font/google";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
+import cinema from "@/components/cinema/cinema.module.css";
+import { CinemaHeader } from "@/components/cinema/cinema-header";
 import { SearchBox } from "@/components/search/search-box";
 import {
   AccountMenu,
@@ -28,9 +31,15 @@ import { recordPathname } from "@/lib/in-app-navigation";
 import { cn } from "@/lib/utils";
 import { MiniPlayer } from "@/player/ui/mini-player";
 
+const display = Barlow_Condensed({
+  weight: "700",
+  subsets: ["latin"],
+  variable: "--cinema-title",
+});
+
 /** Routes whose top artwork runs under a transparent header. */
 function hasHeroUnderHeader(pathname: string): boolean {
-  return pathname === "/" || pathname.startsWith("/channel/");
+  return pathname.startsWith("/channel/");
 }
 
 function NavIcon({ item, active }: { item: NavItem; active: boolean }) {
@@ -68,6 +77,7 @@ export function AppShell({
   const scrolled = useScrolledPastTop();
   const transparentHeader = hasHeroUnderHeader(pathname) && !scrolled;
   const navItems = NAV_ITEMS.filter((item) => account || !item.requiresAccount);
+  const isHome = pathname === "/";
   const isShorts = pathname === "/shorts";
   const isWatch = pathname.startsWith("/watch/");
 
@@ -75,6 +85,18 @@ export function AppShell({
     recordPathname(pathname);
   }, [pathname]);
 
+  if (isHome)
+    return (
+      <div className={`${cinema.screen} ${display.variable}`}>
+        <a className={cinema.skip} href="#main">
+          Skip to content
+        </a>
+        <CinemaHeader account={account} />
+        <main id="main">{children}</main>
+        <MiniPlayer aboveTabBar />
+        <Toaster />
+      </div>
+    );
   return (
     <div className="min-h-dvh">
       <a
@@ -83,6 +105,7 @@ export function AppShell({
       >
         Skip to content
       </a>
+
       <header
         className={cn(
           "fixed inset-x-0 top-0 z-40 transition-colors duration-200",

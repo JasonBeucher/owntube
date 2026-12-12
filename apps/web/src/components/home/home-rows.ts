@@ -7,7 +7,7 @@ import type { UnifiedVideo } from "@/server/services/proxy.types";
 export const HOME_ROW_LIMITS = {
   continueWatching: 12,
   fromChannels: 16,
-  forYou: 16,
+  forYou: 6,
   shorts: 18,
   trending: 20,
 } as const;
@@ -73,7 +73,6 @@ export type HomeRowSources = {
 };
 
 export type HomeRows = {
-  hero: UnifiedVideo | null;
   continueWatching: ContinueWatchingItem[];
   fromChannels: UnifiedVideo[];
   forYou: UnifiedVideo[];
@@ -84,9 +83,8 @@ export type HomeRows = {
 };
 
 /**
- * Splits the sources into the home rows, top to bottom. A video appears once
- * on the page: the first row that shows it keeps it, so rows further down
- * never repeat what the viewer just scrolled past.
+ * Reserve unfinished videos first and keep the first screen of the feed
+ * stable as subscriptions and trending arrive. Each video appears once.
  */
 export function planHomeRows(sources: HomeRowSources): HomeRows {
   const claimed = new Set<string>();
@@ -104,18 +102,16 @@ export function planHomeRows(sources: HomeRowSources): HomeRows {
     return out;
   }
 
-  const hero = take(sources.feed, 1)[0] ?? null;
   const continueWatching = take(
     sources.continueWatching,
     HOME_ROW_LIMITS.continueWatching,
   );
-  const fromChannels = take(sources.fromChannels, HOME_ROW_LIMITS.fromChannels);
   const forYou = take(sources.feed, HOME_ROW_LIMITS.forYou);
+  const fromChannels = take(sources.fromChannels, HOME_ROW_LIMITS.fromChannels);
   const shorts = take(sources.shorts, HOME_ROW_LIMITS.shorts);
   const trending = take(sources.trending, HOME_ROW_LIMITS.trending);
   const more = take(sources.feed);
   return {
-    hero,
     continueWatching,
     fromChannels,
     forYou,
