@@ -31,13 +31,13 @@ import type { UnifiedVideo } from "@/server/services/proxy.types";
 /**
  * A slide's width (`--slide-w`) and the distance between two slides
  * (`--stride`), set on a container (`@container`) so that `cqw` is the
- * carousel's width. Phones show one slide within the page gutter. Wider
- * screens give the slide the 16:9 of a thumbnail, as wide as the screen's
- * height allows and never more than 84% of the carousel, so the previous and
- * next slides show on both sides.
+ * carousel's width. Phones leave a sliver of the previous and next slides on
+ * the edges, a hint to swipe. Wider screens give the slide the 16:9 of a
+ * thumbnail, as wide as the screen's height allows and never more than 84% of
+ * the carousel, so the previous and next slides show on both sides.
  */
 const SLIDE_SIZE =
-  "[--slide-w:calc(100cqw_-_2rem)] sm:[--slide-w:calc(100cqw_-_3rem)] md:[--slide-w:min(84cqw,calc(min(760px,72svh)*16/9))] [--stride:calc(var(--slide-w)_+_1rem)]";
+  "[--slide-w:calc(100cqw_-_4rem)] sm:[--slide-w:calc(100cqw_-_7rem)] md:[--slide-w:min(84cqw,calc(min(760px,72svh)*16/9))] [--stride:calc(var(--slide-w)_+_1rem)]";
 
 /** Darkens the artwork under the text, whatever the page theme. */
 const SLIDE_SCRIM =
@@ -92,6 +92,7 @@ function FeatureSlide({
   onSelect: () => void;
 }) {
   const href = watchHref(video.videoId);
+  // Why the video was picked shows in its menu only, to keep the slide light.
   const reason = video.recommendationReason
     ? formatRecommendationReason(video.recommendationReason)
     : null;
@@ -123,7 +124,7 @@ function FeatureSlide({
       // they stay close to it.
       className={cn(
         "relative flex w-[var(--slide-w)] justify-self-center transition-[opacity,scale] duration-300 [grid-area:1/1] [translate:calc(var(--slot)_*_var(--stride))]",
-        !selected && "md:scale-[0.86] md:opacity-45 md:hover:opacity-70",
+        !selected && "scale-90 opacity-45 md:scale-[0.86] md:hover:opacity-70",
         place === "before" && "origin-right",
         place === "after" && "origin-left",
       )}
@@ -136,7 +137,8 @@ function FeatureSlide({
         inert={!selected}
         className="group relative isolate flex w-full flex-col overflow-hidden rounded-panel bg-[rgb(var(--scrim))] text-fg md:aspect-video"
       >
-        {/* On phones, a blurred copy of the still tints the text under it. */}
+        {/* On phones, a blurred copy of the still tints the text under it,
+            which keeps the still itself clear. */}
         <div aria-hidden="true" className="absolute inset-0 -z-10 md:hidden">
           <VideoThumbnailImage
             videoId={video.videoId}
@@ -165,7 +167,10 @@ function FeatureSlide({
         </div>
         <div
           aria-hidden="true"
-          className={cn("pointer-events-none absolute inset-0", SLIDE_SCRIM)}
+          className={cn(
+            "pointer-events-none absolute inset-0 hidden md:block",
+            SLIDE_SCRIM,
+          )}
         />
         {/* The whole picture opens the video; the title link carries the name. */}
         <Link
@@ -187,19 +192,18 @@ function FeatureSlide({
           </div>
         ) : null}
 
-        <div className="pointer-events-none relative mt-auto flex flex-col items-center gap-2 px-5 pt-3 pb-5 text-center md:px-[8%] md:pb-[clamp(20px,2.6vw,40px)] [&_a]:pointer-events-auto [&_button]:pointer-events-auto">
+        {/* Slides share the tallest one's height: on phones the text is
+            centred in the room under the still. */}
+        <div className="pointer-events-none relative flex flex-1 flex-col items-center justify-center gap-1.5 px-4 py-3.5 text-center md:mt-auto md:flex-none md:gap-2 md:px-[8%] md:pt-3 md:pb-[clamp(20px,2.6vw,40px)] [&_a]:pointer-events-auto [&_button]:pointer-events-auto">
           {video.isLive || byline ? (
             <p className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs font-semibold text-fg-2 [text-shadow:0_1px_5px_rgb(0_0_0/0.6)] md:text-sm">
               {video.isLive ? <Badge variant="live">Live</Badge> : null}
               {byline}
             </p>
           ) : null}
-          <h2 className="line-clamp-3 max-w-[23em] font-poster text-[clamp(1.75rem,6.6vw,2.625rem)] leading-[1.02] font-bold text-balance [overflow-wrap:anywhere] [text-shadow:0_2px_18px_rgb(0_0_0/0.45)] md:line-clamp-2 md:text-[clamp(1.75rem,3.2vw,3.5rem)]">
+          <h2 className="line-clamp-2 max-w-[23em] font-poster text-[clamp(1.5rem,6.4vw,2.625rem)] leading-[1.02] font-bold text-balance [overflow-wrap:anywhere] [text-shadow:0_2px_18px_rgb(0_0_0/0.45)] md:text-[clamp(1.75rem,3.2vw,3.5rem)]">
             <Link href={href}>{video.title}</Link>
           </h2>
-          {reason ? (
-            <p className="text-sm text-reason md:text-md">{reason}</p>
-          ) : null}
         </div>
       </article>
       {/* A side slide is a preview: a click brings it to the middle. The
@@ -449,7 +453,7 @@ export function HomeMarquee({
 export function HomeMarqueeSkeleton() {
   return (
     <div aria-hidden="true" className={cn("@container pb-10", SLIDE_SIZE)}>
-      <Skeleton className="mx-auto aspect-[10/11] w-[var(--slide-w)] rounded-panel md:aspect-video" />
+      <Skeleton className="mx-auto aspect-[10/9] w-[var(--slide-w)] rounded-panel md:aspect-video" />
     </div>
   );
 }

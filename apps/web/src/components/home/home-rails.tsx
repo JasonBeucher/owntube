@@ -20,7 +20,7 @@ import type { UnifiedVideo } from "@/server/services/proxy.types";
 
 /** Card widths in a row: about three and a half 16:9 cards on a laptop. */
 const LANDSCAPE_ITEM = "w-[clamp(260px,26vw,400px)]";
-const PORTRAIT_ITEM = "w-[clamp(156px,15vw,240px)]";
+const PORTRAIT_ITEM = "w-[clamp(180px,20vw,300px)]";
 const CHANNEL_ITEM = "w-[clamp(168px,14vw,220px)]";
 
 const SKELETON_KEYS = ["a", "b", "c", "d", "e", "f", "g"] as const;
