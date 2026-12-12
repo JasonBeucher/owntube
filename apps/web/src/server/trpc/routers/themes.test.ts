@@ -157,7 +157,8 @@ describe("themesRouter", () => {
       ]),
     ).toEqual([
       ["Jeux vidéo", ["game-new", "game-old"]],
-      ["High-tech", ["tech-new", "game-new", "game-old"]],
+      // Same day for game-new and tech-new: the channel watched more comes first.
+      ["High-tech", ["game-new", "tech-new", "game-old"]],
     ]);
     sqlite.close();
   });

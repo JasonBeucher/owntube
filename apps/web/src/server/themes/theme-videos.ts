@@ -8,6 +8,7 @@ import { fetchChannelRss } from "@/server/subscriptions/channel-rss";
 import {
   pickHomeThemes,
   rankThemes,
+  themeRowScore,
   themeWeights,
 } from "@/server/themes/ranking";
 import {
@@ -70,19 +71,34 @@ export async function latestLongVideos(
 }
 
 /**
- * One row from the latest videos of each channel (newest first, channels in
- * priority order): at most `perChannel` per channel, excluded and upcoming
- * videos skipped, then the newest `limit` overall.
+ * `newest`: by date alone (the theme page, "Latest videos"). `weighted`: by
+ * `themeRowScore`, the channels the user watches most first (home rows).
+ */
+export type ThemeRowOrder = "newest" | "weighted";
+
+/** In a weighted row, a channel's second video counts half: rows mix channels. */
+const REPEAT_CHANNEL_SHARE = 0.5;
+
+/**
+ * One row from the latest videos of each channel (channels in priority order,
+ * each list newest first): at most `perChannel` per channel, excluded and
+ * upcoming videos skipped, then the first `limit` in the requested order.
  */
 export function mergeThemeRow(
-  videosByChannel: readonly (readonly UnifiedVideo[])[],
-  options: { perChannel: number; limit: number; exclude: ReadonlySet<string> },
+  channels: readonly { weight: number; videos: readonly UnifiedVideo[] }[],
+  options: {
+    perChannel: number;
+    limit: number;
+    exclude: ReadonlySet<string>;
+    order: ThemeRowOrder;
+    nowSec: number;
+  },
 ): UnifiedVideo[] {
-  const picked: UnifiedVideo[] = [];
+  const picked: { video: UnifiedVideo; score: number }[] = [];
   const seen = new Set<string>();
-  for (const videos of videosByChannel) {
+  for (const channel of channels) {
     let taken = 0;
-    for (const video of videos) {
+    for (const video of channel.videos) {
       if (taken >= options.perChannel) break;
       if (
         options.exclude.has(video.videoId) ||
@@ -92,13 +108,19 @@ export function mergeThemeRow(
         continue;
       }
       seen.add(video.videoId);
-      picked.push(video);
+      const score =
+        options.order === "newest"
+          ? (video.publishedAt ?? 0)
+          : themeRowScore(channel.weight, video.publishedAt, options.nowSec) *
+            REPEAT_CHANNEL_SHARE ** taken;
+      picked.push({ video, score });
       taken++;
     }
   }
   return picked
-    .sort((a, b) => (b.publishedAt ?? 0) - (a.publishedAt ?? 0))
-    .slice(0, options.limit);
+    .sort((a, b) => b.score - a.score)
+    .slice(0, options.limit)
+    .map((entry) => entry.video);
 }
 
 /** Channels of a theme, primary ones first, each group by watch weight. */
@@ -128,7 +150,12 @@ export type ThemeVideosRow = {
   videos: UnifiedVideo[];
 };
 
-type RowShape = { channelsPerTheme: number; perChannel: number; limit: number };
+type RowShape = {
+  channelsPerTheme: number;
+  perChannel: number;
+  limit: number;
+  order: ThemeRowOrder;
+};
 
 async function buildRows(
   db: AppDb,
@@ -159,12 +186,22 @@ async function buildRows(
     userId,
     [...videosByChannel.values()].flat().map((video) => video.videoId),
   );
+  const nowSec = nowUnix();
   return themesToShow
     .map((theme, index) => ({
       theme: { id: theme.id, name: theme.name },
       videos: mergeThemeRow(
-        (channelLists[index] ?? []).map((id) => videosByChannel.get(id) ?? []),
-        { perChannel: shape.perChannel, limit: shape.limit, exclude: watched },
+        (channelLists[index] ?? []).map((id) => ({
+          weight: weights.get(id) ?? 0,
+          videos: videosByChannel.get(id) ?? [],
+        })),
+        {
+          perChannel: shape.perChannel,
+          limit: shape.limit,
+          exclude: watched,
+          order: shape.order,
+          nowSec,
+        },
       ),
     }))
     .filter((row) => row.videos.length > 0);
@@ -183,11 +220,16 @@ export function subscribedAssignments(
   );
 }
 
-const HOME_ROW_SHAPE = { channelsPerTheme: 24, perChannel: 2 };
+const HOME_ROW_SHAPE: Omit<RowShape, "limit"> = {
+  channelsPerTheme: 24,
+  perChannel: 2,
+  order: "weighted",
+};
 const THEME_PAGE_SHAPE: RowShape = {
   channelsPerTheme: 120,
   perChannel: 4,
   limit: 60,
+  order: "newest",
 };
 
 /** Home rows: the user's top themes with their latest videos. */

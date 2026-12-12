@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   decayedWatchWeight,
   pickHomeThemes,
+  ROW_RECENCY_HALF_LIFE_HOURS,
   rankThemes,
   THEME_WEIGHT_HALF_LIFE_DAYS,
+  themeRowScore,
   themeWeights,
   WATCH_BUCKET_SECONDS,
 } from "@/server/themes/ranking";
@@ -26,6 +28,35 @@ describe("decayedWatchWeight", () => {
     );
     expect(recent).toBeGreaterThan(9);
     expect(old / recent).toBeCloseTo(0.5, 1);
+  });
+});
+
+describe("themeRowScore", () => {
+  const HOUR = 3600;
+
+  it("halves a video's score every half-life", () => {
+    const fresh = themeRowScore(5, NOW, NOW);
+    const older = themeRowScore(
+      5,
+      NOW - ROW_RECENCY_HALF_LIFE_HOURS * HOUR,
+      NOW,
+    );
+    expect(older / fresh).toBeCloseTo(0.5, 5);
+  });
+
+  it("gives the channels watched more a head start", () => {
+    expect(themeRowScore(50, NOW, NOW)).toBeGreaterThan(
+      themeRowScore(5, NOW, NOW),
+    );
+    expect(themeRowScore(5, NOW, NOW)).toBeGreaterThan(
+      themeRowScore(0, NOW, NOW),
+    );
+    expect(themeRowScore(0, NOW, NOW)).toBe(1);
+  });
+
+  it("treats a future date as now and a missing one as last", () => {
+    expect(themeRowScore(0, NOW + 10 * HOUR, NOW)).toBe(1);
+    expect(themeRowScore(50, undefined, NOW)).toBe(0);
   });
 });
 

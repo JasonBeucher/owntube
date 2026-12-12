@@ -28,6 +28,28 @@ export function decayedWatchWeight(
   return weight;
 }
 
+/** In a home theme row, a video counts half as much after this many hours. */
+export const ROW_RECENCY_HALF_LIFE_HOURS = 48;
+
+/**
+ * Place of a video in a home theme row: its freshness, multiplied by a head
+ * start that grows with the log of its channel's watch weight. A channel
+ * watched a lot (weight 50) is ahead of a channel never watched by about four
+ * and a half days, and of a channel watched a little (weight 5) by about a
+ * day and a half: favourites come first without their old videos filling
+ * the row.
+ */
+export function themeRowScore(
+  channelWeight: number,
+  publishedAt: number | undefined,
+  nowSec: number,
+): number {
+  if (publishedAt === undefined) return 0;
+  const ageHours = Math.max(0, nowSec - publishedAt) / 3600;
+  const freshness = 0.5 ** (ageHours / ROW_RECENCY_HALF_LIFE_HOURS);
+  return (1 + Math.log1p(Math.max(0, channelWeight))) * freshness;
+}
+
 export type ThemeAssignment = {
   channelId: string;
   themeId: number | null;
