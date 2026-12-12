@@ -1,12 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { flushSync } from "react-dom";
+import {
+  type CSSProperties,
+  type MouseEvent,
+  type PointerEvent,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { formatRuntime } from "@/components/home/home-rows";
 import {
-  buildLoopTrack,
-  loopedScrollLeft,
+  loopWindow,
+  nearestLoopPosition,
+  swipeStep,
+  wrapIndex,
 } from "@/components/home/marquee-loop";
 import { Badge } from "@/components/ui/badge";
 import { IconChevronLeft, IconChevronRight } from "@/components/ui/icons";
@@ -20,58 +28,56 @@ import { formatViews } from "@/lib/video-display";
 import type { UnifiedVideo } from "@/server/services/proxy.types";
 
 /**
- * On wider screens a slide has the 16:9 of a thumbnail, as wide as the screen's
+ * A slide's width (`--slide-w`) and the distance between two slides
+ * (`--stride`), set on a container (`@container`) so that `cqw` is the
+ * carousel's width. Phones show one slide within the page gutter. Wider
+ * screens give the slide the 16:9 of a thumbnail, as wide as the screen's
  * height allows and never more than 84% of the carousel, so the previous and
- * next slides show on both sides. Set on a container (`@container`): `cqw` is
- * the carousel's width. Phones show one slide at a time.
+ * next slides show on both sides.
  */
-const SLIDE_WIDTH = "md:[--slide-w:min(84cqw,calc(min(760px,72svh)*16/9))]";
+const SLIDE_SIZE =
+  "[--slide-w:calc(100cqw_-_2rem)] sm:[--slide-w:calc(100cqw_-_3rem)] md:[--slide-w:min(84cqw,calc(min(760px,72svh)*16/9))] [--stride:calc(var(--slide-w)_+_1rem)]";
 
 /** Darkens the artwork under the text, whatever the page theme. */
 const SLIDE_SCRIM =
   "bg-[linear-gradient(0deg,rgb(var(--scrim)/0.94)_0%,rgb(var(--scrim)/0.72)_30%,rgb(var(--scrim)/0.18)_62%,transparent_85%)]";
 
-/** Quiet time after the last scroll event before the loop wraps around. */
-const SETTLE_MS = 140;
+/** Time for the strip to come to rest after its last move. */
+const SETTLE_MS = 700;
 
-/** Distance between two slides of the strip. */
-function stride(strip: HTMLElement): number {
-  const [first, second] = strip.children;
-  if (!(first instanceof HTMLElement) || !(second instanceof HTMLElement)) {
-    return strip.clientWidth;
-  }
-  return second.offsetLeft - first.offsetLeft;
+/** Quiet time that ends a trackpad swipe, momentum included. */
+const WHEEL_IDLE_MS = 180;
+
+type SlidePlace = "before" | "middle" | "after";
+
+function slidePlace(slot: number, position: number): SlidePlace {
+  if (slot === position) return "middle";
+  return slot < position ? "before" : "after";
 }
 
 function watchHref(videoId: string): string {
   return `/watch/${encodeURIComponent(videoId)}`;
 }
 
-type SlidePlace = "before" | "middle" | "after";
-
-function slidePlace(index: number, selected: number): SlidePlace {
-  if (index === selected) return "middle";
-  return index < selected ? "before" : "after";
-}
-
 function FeatureSlide({
   video,
-  position,
+  index,
   count,
+  slot,
   place,
-  copy,
   signedIn,
   recommended,
   onSelect,
 }: {
   video: UnifiedVideo;
-  position: number;
+  /** The video's index in the feed. */
+  index: number;
   count: number;
+  /** The slide's place on the endless strip. */
+  slot: number;
   /** Where the slide sits from the middle one, the only one that takes focus
    *  and clicks. */
   place: SlidePlace;
-  /** A loop copy, hidden from assistive technologies. */
-  copy: boolean;
   signedIn: boolean;
   recommended: boolean;
   /** Brings a side slide to the middle. */
@@ -89,12 +95,9 @@ function FeatureSlide({
     .filter(Boolean)
     .join(" · ");
   const selected = place === "middle";
-  // Every still loads with the page, the first one ahead of the others: the
-  // carousel tops the page, and a loop copy must already show its picture
-  // when it comes into view rather than start loading it there. They decode
-  // with the frame that shows them: the loop's jump lands on a slide that has
-  // long been out of view, which async decoding would paint empty at first.
-  const fetchPriority = position === 0 && !copy ? "high" : "low";
+  // The first still loads ahead of the others. They decode with the frame
+  // that shows them, so a slide made on the fly never shows up empty.
+  const fetchPriority = slot === 0 ? "high" : "low";
   const actionVideo = {
     videoId: video.videoId,
     title: video.title,
@@ -104,11 +107,14 @@ function FeatureSlide({
 
   return (
     <div
-      aria-hidden={copy || undefined}
-      // Side slides are smaller and dimmed, shrinking towards the middle one
-      // so they stay close to it.
+      aria-hidden={selected ? undefined : true}
+      style={{ "--slot": slot } as CSSProperties}
+      // Every slide sits in the strip's one grid cell, moved to its slot by
+      // `translate`, which unlike `transform` is not shrunk by `scale`. Side
+      // slides are smaller and dimmed, shrinking towards the middle one so
+      // they stay close to it.
       className={cn(
-        "relative shrink-0 basis-full snap-start transition-[opacity,scale] duration-300 md:w-[var(--slide-w)] md:basis-auto md:snap-center",
+        "relative flex w-[var(--slide-w)] justify-self-center transition-[opacity,scale] duration-300 [grid-area:1/1] [translate:calc(var(--slot)_*_var(--stride))]",
         !selected && "md:scale-[0.86] md:opacity-45 md:hover:opacity-70",
         place === "before" && "origin-right",
         place === "after" && "origin-left",
@@ -117,9 +123,9 @@ function FeatureSlide({
       {/* Always dark: the text sits on a scrim whatever the page theme. */}
       <article
         data-theme="dark"
-        aria-roledescription={copy ? undefined : "slide"}
-        aria-label={copy ? undefined : `${position + 1} of ${count}`}
-        inert={!selected || copy}
+        aria-roledescription="slide"
+        aria-label={`${index + 1} of ${count}`}
+        inert={!selected}
         className="group relative isolate flex w-full flex-col overflow-hidden rounded-panel bg-[rgb(var(--scrim))] text-fg md:aspect-video"
       >
         {/* On phones, a blurred copy of the still tints the text under it. */}
@@ -204,10 +210,10 @@ function FeatureSlide({
 }
 
 /**
- * The first picks of a feed as a looping carousel of large thumbnails, the
- * previous and next ones showing on the sides: swipe, scroll, the side
- * slides, the arrows or the dots move between them. Only the slide in the
- * middle takes focus and clicks.
+ * The first picks of a feed as an endless carousel of large thumbnails, the
+ * previous and next ones showing on the sides. The arrows, the side slides,
+ * the dots, a swipe or a trackpad gesture move it, as often and as quickly
+ * as wanted. Only the slide in the middle takes focus and clicks.
  */
 export function HomeMarquee({
   videos,
@@ -221,97 +227,167 @@ export function HomeMarquee({
   recommended: boolean;
   label?: string;
 }) {
-  const stripRef = useRef<HTMLDivElement>(null);
-  const settleTimer = useRef<number | null>(null);
-  const track = buildLoopTrack(videos, (video) => video.videoId);
-  const startIndex = track.findIndex((slide) => !slide.copy);
-  const [selectedIndex, setSelectedIndex] = useState(startIndex);
-  const selected = Math.min(Math.max(selectedIndex, 0), track.length - 1);
-  const current = track[selected]?.position ?? 0;
+  const count = videos.length;
+  const looping = count > 1;
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
+  const swipe = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    distance: number;
+    horizontal: boolean | null;
+  } | null>(null);
+  const swiped = useRef(false);
+  const [position, setPosition] = useState(0);
+  const [settled, setSettled] = useState(0);
+  const current = count > 0 ? wrapIndex(position, count) : 0;
+  const { first, last } = loopWindow(settled, position, count);
 
-  // Opens on the first original, past the copy that precedes it.
-  useLayoutEffect(() => {
-    const strip = stripRef.current;
-    if (strip && startIndex > 0) strip.scrollLeft = startIndex * stride(strip);
-  }, [startIndex]);
+  // Once the strip has caught up, the slots it left behind are dropped.
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSettled(position), SETTLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [position]);
 
-  useEffect(
-    () => () => {
-      if (settleTimer.current !== null)
-        window.clearTimeout(settleTimer.current);
-    },
-    [],
-  );
+  // A horizontal trackpad gesture moves one slide, and is kept from turning
+  // into the browser's back or forward swipe.
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (!viewport || !looping) return;
+    let travelled = 0;
+    let used = false;
+    let idleTimer: number | undefined;
+    const onWheel = (event: WheelEvent) => {
+      if (Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return;
+      event.preventDefault();
+      window.clearTimeout(idleTimer);
+      idleTimer = window.setTimeout(() => {
+        travelled = 0;
+        used = false;
+      }, WHEEL_IDLE_MS);
+      if (used) return;
+      travelled += event.deltaX;
+      const step = swipeStep(-travelled, viewport.clientWidth);
+      if (step === 0) return;
+      used = true;
+      setPosition((value) => value + step);
+    };
+    viewport.addEventListener("wheel", onWheel, { passive: false });
+    return () => {
+      viewport.removeEventListener("wheel", onWheel);
+      window.clearTimeout(idleTimer);
+    };
+  }, [looping]);
 
-  function show(trackIndex: number) {
-    const strip = stripRef.current;
-    if (!strip || track.length === 0) return;
-    const target = Math.min(Math.max(trackIndex, 0), track.length - 1);
-    const reduceMotion = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    ).matches;
-    strip.scrollTo({
-      left: target * stride(strip),
-      behavior: reduceMotion ? "auto" : "smooth",
-    });
+  function move(step: number) {
+    setPosition((value) => value + step);
   }
 
-  function onScroll() {
-    const strip = stripRef.current;
-    if (!strip) return;
-    const step = stride(strip);
-    setSelectedIndex(Math.round(strip.scrollLeft / step));
-    if (settleTimer.current !== null) window.clearTimeout(settleTimer.current);
-    settleTimer.current = window.setTimeout(() => {
-      const settledStep = stride(strip);
-      const wrapped = loopedScrollLeft(
-        strip.scrollLeft,
-        settledStep,
-        videos.length,
-      );
-      if (wrapped === null) return;
-      // The original takes the copy's place at once: its size and dimming
-      // switch without their transitions.
-      strip.setAttribute("data-jumping", "");
-      flushSync(() => setSelectedIndex(Math.round(wrapped / settledStep)));
-      strip.scrollLeft = wrapped;
-      requestAnimationFrame(() =>
-        requestAnimationFrame(() => strip.removeAttribute("data-jumping")),
-      );
-    }, SETTLE_MS);
+  function dragTo(distance: number) {
+    const track = trackRef.current;
+    if (!track) return;
+    track.toggleAttribute("data-dragging", distance !== 0);
+    track.style.setProperty("--drag", `${distance}px`);
   }
+
+  // Touch and pen swipes follow the finger, then settle on a slide; mouse
+  // users click instead, which keeps the slide's links working.
+  function onPointerDown(event: PointerEvent<HTMLDivElement>) {
+    swiped.current = false;
+    if (!looping || event.pointerType === "mouse") return;
+    swipe.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      distance: 0,
+      horizontal: null,
+    };
+  }
+
+  function onPointerMove(event: PointerEvent<HTMLDivElement>) {
+    const gesture = swipe.current;
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+    const dx = event.clientX - gesture.startX;
+    const dy = event.clientY - gesture.startY;
+    if (gesture.horizontal === null && Math.hypot(dx, dy) > 8) {
+      gesture.horizontal = Math.abs(dx) > Math.abs(dy);
+    }
+    if (!gesture.horizontal) return;
+    swiped.current = true;
+    gesture.distance = dx;
+    dragTo(dx);
+  }
+
+  function onPointerEnd(event: PointerEvent<HTMLDivElement>) {
+    const gesture = swipe.current;
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+    swipe.current = null;
+    dragTo(0);
+    const step = swipeStep(
+      gesture.distance,
+      viewportRef.current?.clientWidth ?? 0,
+    );
+    if (step !== 0) move(step);
+  }
+
+  // A swipe that ends on a link does not open it.
+  function onClickCapture(event: MouseEvent<HTMLDivElement>) {
+    if (!swiped.current) return;
+    swiped.current = false;
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
+  const slots: number[] = [];
+  for (let slot = first; slot <= last; slot += 1) slots.push(slot);
 
   return (
     <section
       aria-roledescription="carousel"
       aria-label={label}
-      className={cn("@container relative", SLIDE_WIDTH)}
+      className={cn("@container relative", SLIDE_SIZE)}
     >
       <div
-        ref={stripRef}
-        onScroll={onScroll}
-        className="no-scrollbar flex snap-x snap-mandatory gap-4 overflow-x-auto overscroll-x-contain max-md:gutter max-md:gutter-scroll md:px-[calc((100cqw-var(--slide-w))/2)] [&[data-jumping]>*]:transition-none"
+        ref={viewportRef}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerEnd}
+        onPointerCancel={onPointerEnd}
+        onClickCapture={onClickCapture}
+        className="touch-pan-y overflow-hidden"
       >
-        {track.map((slide, index) => (
-          <FeatureSlide
-            key={slide.key}
-            video={slide.item}
-            position={slide.position}
-            count={videos.length}
-            place={slidePlace(index, selected)}
-            copy={slide.copy}
-            signedIn={signedIn}
-            recommended={recommended}
-            onSelect={() => show(index)}
-          />
-        ))}
+        <div
+          ref={trackRef}
+          style={{ "--position": position } as CSSProperties}
+          className="grid transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] [transform:translateX(calc(var(--drag,0px)_-_var(--position)_*_var(--stride)))] motion-reduce:transition-none data-dragging:transition-none"
+        >
+          {slots.map((slot) => {
+            const index = wrapIndex(slot, Math.max(count, 1));
+            const video = videos[index];
+            if (!video) return null;
+            return (
+              <FeatureSlide
+                key={slot}
+                video={video}
+                index={index}
+                count={count}
+                slot={slot}
+                place={slidePlace(slot, position)}
+                signedIn={signedIn}
+                recommended={recommended}
+                onSelect={() => setPosition(slot)}
+              />
+            );
+          })}
+        </div>
       </div>
-      {videos.length > 1 ? (
+      {looping ? (
         <>
           <button
             type="button"
             aria-label="Previous featured video"
-            onClick={() => show(selected - 1)}
+            onClick={() => move(-1)}
             className="absolute top-0 bottom-10 left-0 hidden w-12 place-items-center text-fg-2 hover:bg-raised/40 hover:text-fg lg:grid"
           >
             <IconChevronLeft />
@@ -319,7 +395,7 @@ export function HomeMarquee({
           <button
             type="button"
             aria-label="Next featured video"
-            onClick={() => show(selected + 1)}
+            onClick={() => move(1)}
             className="absolute top-0 right-0 bottom-10 hidden w-12 place-items-center text-fg-2 hover:bg-raised/40 hover:text-fg lg:grid"
           >
             <IconChevronRight />
@@ -331,7 +407,11 @@ export function HomeMarquee({
                 type="button"
                 aria-label={`Show featured video ${index + 1}: ${video.title}`}
                 aria-current={index === current ? "true" : undefined}
-                onClick={() => show(index + startIndex)}
+                onClick={() =>
+                  setPosition((value) =>
+                    nearestLoopPosition(value, index, count),
+                  )
+                }
                 className="grid h-8 min-w-4 place-items-center"
               >
                 <span
@@ -354,11 +434,8 @@ export function HomeMarquee({
 
 export function HomeMarqueeSkeleton() {
   return (
-    <div
-      aria-hidden="true"
-      className={cn("@container pb-10 max-md:gutter", SLIDE_WIDTH)}
-    >
-      <Skeleton className="mx-auto aspect-[10/11] w-full rounded-panel md:aspect-video md:w-[var(--slide-w)]" />
+    <div aria-hidden="true" className={cn("@container pb-10", SLIDE_SIZE)}>
+      <Skeleton className="mx-auto aspect-[10/11] w-[var(--slide-w)] rounded-panel md:aspect-video" />
     </div>
   );
 }

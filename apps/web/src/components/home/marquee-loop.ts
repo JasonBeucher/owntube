@@ -1,49 +1,48 @@
 /**
- * The home billboard loops: a copy of the last slide sits before the first and
- * a copy of the first after the last, so every slide shows a neighbour on both
- * sides. Once scrolling settles on a copy, the strip jumps to the original,
- * which looks the same.
+ * The home billboard is an endless strip: a position that moves one step per
+ * click, any number of times, and the slides around it are made on the fly,
+ * slot `n` showing video `n` modulo the count. Nothing ever jumps back.
  */
-export type LoopSlide<T> = {
-  item: T;
-  /** Index of the original among the items. */
-  position: number;
-  copy: boolean;
-  key: string;
-};
 
-export function buildLoopTrack<T>(
-  items: readonly T[],
-  keyOf: (item: T) => string,
-): LoopSlide<T>[] {
-  const slides = items.map((item, position) => ({
-    item,
-    position,
-    copy: false,
-    key: keyOf(item),
-  }));
-  const first = slides[0];
-  const last = slides.at(-1);
-  if (slides.length < 2 || !first || !last) return slides;
-  return [
-    { ...last, copy: true, key: `copy-before-${last.key}` },
-    ...slides,
-    { ...first, copy: true, key: `copy-after-${first.key}` },
-  ];
+/** The video a slot shows: `index` modulo `count`, never negative. */
+export function wrapIndex(index: number, count: number): number {
+  return ((index % count) + count) % count;
+}
+
+/** The slot showing video `target` that is closest to `position`. */
+export function nearestLoopPosition(
+  position: number,
+  target: number,
+  count: number,
+): number {
+  let delta = wrapIndex(target - wrapIndex(position, count), count);
+  if (delta > count / 2) delta -= count;
+  return position + delta;
 }
 
 /**
- * The scroll offset showing the same picture on an original slide, or null
- * when the strip already rests on one. `step` is the distance between two
- * slides and `count` the number of originals.
+ * The slots to render: every video at least once around the position, plus
+ * the path back to where the strip last came to rest, which it still crosses
+ * while catching up with quick clicks.
  */
-export function loopedScrollLeft(
-  scrollLeft: number,
-  step: number,
+export function loopWindow(
+  settled: number,
+  position: number,
   count: number,
-): number | null {
-  if (count < 2 || step <= 0) return null;
-  if (scrollLeft < step / 2) return scrollLeft + count * step;
-  if (scrollLeft > (count + 0.5) * step) return scrollLeft - count * step;
-  return null;
+): { first: number; last: number } {
+  if (count < 2) return { first: 0, last: 0 };
+  const margin = Math.ceil(count / 2) + 1;
+  return {
+    first: Math.min(settled, position) - margin,
+    last: Math.max(settled, position) + margin,
+  };
+}
+
+/**
+ * The step a horizontal swipe asks for: the next slide when moved left far
+ * enough, the previous one when moved right, none for a short move.
+ */
+export function swipeStep(distance: number, width: number): -1 | 0 | 1 {
+  if (Math.abs(distance) < Math.min(56, width * 0.12)) return 0;
+  return distance < 0 ? 1 : -1;
 }
