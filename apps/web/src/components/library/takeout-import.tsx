@@ -2,188 +2,227 @@
 
 import { type ChangeEvent, useId, useRef, useState } from "react";
 import {
-  readTakeoutFile,
-  type TakeoutContent,
-} from "@/components/library/takeout-file";
+  describeImportResult,
+  describePart,
+  describeReplace,
+  partsIn,
+  type TakeoutMode,
+  type TakeoutPart,
+} from "@/components/library/takeout-summary";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { toast } from "@/components/ui/toast";
+import {
+  isEmptyTakeoutBundle,
+  readTakeoutFiles,
+  type TakeoutBundle,
+  TakeoutReadError,
+} from "@/lib/takeout-archive";
 import { trpc } from "@/trpc/react";
 
-function count(value: number, one: string, many: string): string {
-  return `${value.toLocaleString("en-US")} ${value === 1 ? one : many}`;
-}
+type Picked = { fileNames: string[]; bundle: TakeoutBundle };
 
-type PickedFile = { fileName: string; text: string; content: TakeoutContent };
+const MERGE_DESCRIPTION =
+  "Skips what owntube already has, so importing the same export again changes nothing.";
 
-type ImportMode = "merge" | "replace";
+const NOTHING_FOUND =
+  "Nothing to import was found. Pick the .zip from Google Takeout, or its watch-history, subscriptions or playlist files.";
 
-const MODES: Record<
-  TakeoutContent["kind"],
-  readonly { value: ImportMode; label: string; description: string }[]
-> = {
-  history: [
-    {
-      value: "merge",
-      label: "Add to my history",
-      description:
-        "Keeps what you watched here. Importing the same export twice adds it twice.",
-    },
-    {
-      value: "replace",
-      label: "Replace my history",
-      description: "Deletes your owntube history first.",
-    },
-  ],
-  subscriptions: [
-    {
-      value: "merge",
-      label: "Add to my subscriptions",
-      description:
-        "Keeps the channels you follow and skips the ones already there.",
-    },
-    {
-      value: "replace",
-      label: "Replace my subscriptions",
-      description: "Unsubscribes from every channel first.",
-    },
-  ],
-};
+const OPTION_CARD =
+  "flex cursor-pointer items-start gap-3 rounded-card border border-line px-3.5 py-3 transition-colors hover:border-outline has-checked:border-accent has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent";
+const OPTION_INPUT =
+  "mt-0.5 size-5 shrink-0 accent-accent focus-visible:outline-none";
 
-function describeContent(content: TakeoutContent): string {
-  return content.kind === "history"
-    ? `Watch history · ${count(content.videos, "video", "videos")}`
-    : `Subscriptions · ${count(content.channels, "channel", "channels")}`;
+function FileNames({ names }: { names: readonly string[] }) {
+  const shown = names.slice(0, 3);
+  const more = names.length - shown.length;
+  return (
+    <div className="flex flex-col gap-0.5 rounded-card bg-raised px-4 py-3">
+      {shown.map((name) => (
+        <span key={name} className="font-mono text-sm break-all">
+          {name}
+        </span>
+      ))}
+      {more > 0 ? (
+        <span className="text-sm text-muted">
+          and {more} more {more === 1 ? "file" : "files"}
+        </span>
+      ) : null}
+    </div>
+  );
 }
 
 /**
- * Brings a Google Takeout export in: the viewer picks a file, checks what it
- * holds, chooses to add to or replace their data, then imports. Replacing
- * asks once more, since it can't be undone.
+ * Brings a Google Takeout export in: the viewer picks the archive (or files
+ * taken out of it), checks what it holds, chooses the parts and whether to
+ * add to or replace their data, then imports. Replacing asks once more,
+ * since it can't be undone.
  */
 export function TakeoutImport({ onImported }: { onImported?: () => void }) {
   const utils = trpc.useUtils();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const errorId = useId();
-  const [picked, setPicked] = useState<PickedFile | null>(null);
+  const [reading, setReading] = useState(false);
+  const [picked, setPicked] = useState<Picked | null>(null);
+  const [selected, setSelected] = useState<ReadonlySet<TakeoutPart>>(new Set());
   const [pickError, setPickError] = useState<string | null>(null);
-  const [mode, setMode] = useState<ImportMode>("merge");
+  const [mode, setMode] = useState<TakeoutMode>("merge");
   const [confirming, setConfirming] = useState(false);
 
-  function finish() {
-    setPicked(null);
-    setConfirming(false);
-    setMode("merge");
-    onImported?.();
-  }
-
-  const importHistory = trpc.takeout.importHistory.useMutation({
+  const importTakeout = trpc.takeout.import.useMutation({
     onSuccess: async (result) => {
-      finish();
-      toast(
-        `Imported ${count(result.imported, "video", "videos")} into your history.`,
-      );
-      await Promise.all([utils.history.invalidate(), utils.feed.invalidate()]);
-    },
-    onError: () => setConfirming(false),
-  });
-  const importSubscriptions = trpc.takeout.importSubscriptions.useMutation({
-    onSuccess: async (result) => {
-      finish();
-      toast(
-        `Imported ${count(result.imported, "subscription", "subscriptions")}.`,
-      );
+      setPicked(null);
+      setConfirming(false);
+      setMode("merge");
+      onImported?.();
+      toast(describeImportResult(result));
       await Promise.all([
-        utils.subscriptions.invalidate(),
+        utils.history.invalidate(),
         utils.feed.invalidate(),
+        utils.subscriptions.invalidate(),
+        utils.playlists.invalidate(),
+        utils.interactions.invalidate(),
       ]);
     },
     onError: () => setConfirming(false),
   });
-  const pending = importHistory.isPending || importSubscriptions.isPending;
-  const failed = importHistory.isError || importSubscriptions.isError;
 
-  function resetMutations() {
-    importHistory.reset();
-    importSubscriptions.reset();
-  }
-
-  async function onFile(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.currentTarget.files?.[0];
+  async function onFiles(event: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(event.currentTarget.files ?? []);
     event.currentTarget.value = "";
-    if (!file) return;
-    resetMutations();
-    const text = await file.text();
-    const result = readTakeoutFile(text);
-    if (!result.ok) {
-      setPicked(null);
-      setPickError(result.error);
-      return;
-    }
+    if (files.length === 0) return;
+    importTakeout.reset();
+    setPicked(null);
     setPickError(null);
-    setMode("merge");
-    setPicked({ fileName: file.name, text, content: result.content });
+    setReading(true);
+    try {
+      const bundle = await readTakeoutFiles(files);
+      if (isEmptyTakeoutBundle(bundle)) {
+        setPickError(NOTHING_FOUND);
+        return;
+      }
+      setMode("merge");
+      setSelected(new Set(partsIn(bundle)));
+      setPicked({ fileNames: files.map((file) => file.name), bundle });
+    } catch (error) {
+      setPickError(
+        error instanceof TakeoutReadError
+          ? error.message
+          : "These files couldn't be read. They may be damaged or incomplete.",
+      );
+    } finally {
+      setReading(false);
+    }
   }
+
+  function toggle(part: TakeoutPart, on: boolean) {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (on) next.add(part);
+      else next.delete(part);
+      return next;
+    });
+  }
+
+  const parts = picked ? partsIn(picked.bundle) : [];
+  const chosen = parts.filter((part) => selected.has(part));
+  const replaceDescription = describeReplace(chosen);
+  const modes: readonly {
+    value: TakeoutMode;
+    label: string;
+    description: string;
+  }[] = [
+    {
+      value: "merge",
+      label: "Add to what's here",
+      description: MERGE_DESCRIPTION,
+    },
+    {
+      value: "replace",
+      label: "Replace what's here",
+      description: replaceDescription,
+    },
+  ];
 
   function run() {
     if (!picked) return;
-    const replaceExisting = mode === "replace";
-    if (picked.content.kind === "history") {
-      importHistory.mutate({ payloadJson: picked.text, replaceExisting });
-    } else {
-      importSubscriptions.mutate({ payloadCsv: picked.text, replaceExisting });
-    }
+    const { bundle } = picked;
+    importTakeout.mutate({
+      mode,
+      history: selected.has("history") ? bundle.history : undefined,
+      subscriptions: selected.has("subscriptions")
+        ? bundle.subscriptions
+        : undefined,
+      playlists: selected.has("playlists") ? bundle.playlists : undefined,
+      watchLater: selected.has("watchLater") ? bundle.watchLater : undefined,
+    });
   }
 
+  const pending = importTakeout.isPending;
   const error =
     pickError ??
-    (failed
-      ? "Couldn't import this file. It may be damaged or incomplete."
+    (importTakeout.isError
+      ? "Couldn't import this export. Try again in a moment."
       : null);
-  const kindLabel =
-    picked?.content.kind === "subscriptions" ? "subscriptions" : "history";
 
   return (
     <div className="flex flex-col gap-3.5">
       <input
         ref={fileInputRef}
         type="file"
-        accept=".json,.html,.htm,.csv,application/json,text/html,text/csv"
-        onChange={(event) => void onFile(event)}
+        multiple
+        accept=".zip,.json,.html,.htm,.csv,application/zip,application/json,text/html,text/csv"
+        onChange={(event) => void onFiles(event)}
         className="sr-only"
         tabIndex={-1}
         aria-hidden="true"
       />
       {picked ? (
         <>
-          <div className="flex flex-col gap-1 rounded-card bg-raised px-4 py-3">
-            <span className="font-mono text-sm break-all">
-              {picked.fileName}
-            </span>
-            <span className="text-sm text-fg-2">
-              {describeContent(picked.content)}
-            </span>
-          </div>
+          <FileNames names={picked.fileNames} />
           <fieldset className="flex flex-col gap-2">
-            <legend className="sr-only">How to import</legend>
-            {MODES[picked.content.kind].map((option) => (
-              <label
-                key={option.value}
-                className="flex cursor-pointer items-start gap-3 rounded-card border border-line px-3.5 py-3 transition-colors hover:border-outline has-checked:border-accent has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent"
-              >
+            <legend className="mb-2 text-sm font-medium text-fg-2">
+              What to import
+            </legend>
+            {parts.map((part) => {
+              const { label, detail } = describePart(part, picked.bundle);
+              return (
+                <label key={part} className={OPTION_CARD}>
+                  <input
+                    type="checkbox"
+                    checked={selected.has(part)}
+                    onChange={(event) => toggle(part, event.target.checked)}
+                    className={OPTION_INPUT}
+                  />
+                  <span className="flex flex-col gap-0.5">
+                    <span className="text-md font-medium">{label}</span>
+                    <span className="text-sm text-muted">{detail}</span>
+                  </span>
+                </label>
+              );
+            })}
+          </fieldset>
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-2 text-sm font-medium text-fg-2">
+              How to import
+            </legend>
+            {modes.map((option) => (
+              <label key={option.value} className={OPTION_CARD}>
                 <input
                   type="radio"
                   name="takeout-mode"
                   value={option.value}
                   checked={mode === option.value}
                   onChange={() => setMode(option.value)}
-                  className="mt-0.5 size-5 shrink-0 accent-accent focus-visible:outline-none"
+                  className={OPTION_INPUT}
                 />
                 <span className="flex flex-col gap-0.5">
                   <span className="text-md font-medium">{option.label}</span>
-                  <span className="text-sm text-muted">
-                    {option.description}
-                  </span>
+                  {option.description ? (
+                    <span className="text-sm text-muted">
+                      {option.description}
+                    </span>
+                  ) : null}
                 </span>
               </label>
             ))}
@@ -191,7 +230,7 @@ export function TakeoutImport({ onImported }: { onImported?: () => void }) {
           <div className="flex flex-wrap gap-2.5">
             <Button
               variant={mode === "replace" ? "danger" : "primary"}
-              disabled={pending}
+              disabled={pending || chosen.length === 0}
               aria-describedby={error ? errorId : undefined}
               onClick={() => (mode === "replace" ? setConfirming(true) : run())}
               className="max-sm:flex-1"
@@ -203,7 +242,7 @@ export function TakeoutImport({ onImported }: { onImported?: () => void }) {
               disabled={pending}
               onClick={() => {
                 setPicked(null);
-                resetMutations();
+                importTakeout.reset();
               }}
               className="max-sm:flex-1"
             >
@@ -215,10 +254,11 @@ export function TakeoutImport({ onImported }: { onImported?: () => void }) {
         <div>
           <Button
             onClick={() => fileInputRef.current?.click()}
+            disabled={reading}
             aria-describedby={error ? errorId : undefined}
             className="max-sm:w-full"
           >
-            Choose a Takeout file
+            {reading ? "Reading the export…" : "Choose your Takeout export"}
           </Button>
         </div>
       )}
@@ -230,12 +270,8 @@ export function TakeoutImport({ onImported }: { onImported?: () => void }) {
       <Sheet
         open={confirming}
         onClose={() => setConfirming(false)}
-        title={`Replace your ${kindLabel}?`}
-        description={
-          kindLabel === "history"
-            ? "Your owntube history is deleted, then the export is imported. This can't be undone."
-            : "You're unsubscribed from every channel, then the export is imported. This can't be undone."
-        }
+        title="Replace what's here?"
+        description={`${replaceDescription} Then the export is imported. This can't be undone.`}
       >
         <div className="flex flex-wrap justify-end gap-2.5 pt-2">
           <Button
@@ -243,7 +279,7 @@ export function TakeoutImport({ onImported }: { onImported?: () => void }) {
             onClick={() => setConfirming(false)}
             className="max-sm:flex-1"
           >
-            Keep my {kindLabel}
+            Keep what's here
           </Button>
           <Button
             variant="danger"
@@ -251,7 +287,7 @@ export function TakeoutImport({ onImported }: { onImported?: () => void }) {
             disabled={pending}
             className="max-sm:flex-1"
           >
-            {pending ? "Replacing…" : `Replace my ${kindLabel}`}
+            {pending ? "Replacing…" : "Replace"}
           </Button>
         </div>
       </Sheet>
@@ -259,24 +295,20 @@ export function TakeoutImport({ onImported }: { onImported?: () => void }) {
   );
 }
 
-/** Which Takeout files the import reads, for its intro. */
+/** What the import reads, for its intro. */
 export function TakeoutIntro() {
   return (
     <div className="flex flex-col gap-2 text-sm leading-relaxed text-fg-2">
       <p>
         Bring what you did on YouTube over. Export your YouTube data with Google
-        Takeout, then pick one of its files:
+        Takeout as a <span className="font-mono">.zip</span>, then pick it here,
+        every part of it if Google split the export.
       </p>
-      <ul className="flex flex-col gap-1 text-muted">
-        <li>
-          <span className="font-mono text-fg-2">watch-history.json</span> or{" "}
-          <span className="font-mono text-fg-2">.html</span> for your history
-        </li>
-        <li>
-          <span className="font-mono text-fg-2">subscriptions.csv</span> for the
-          channels you follow
-        </li>
-      </ul>
+      <p className="text-muted">
+        Your history, subscriptions, playlists and Watch later come in. Only the
+        files owntube needs are read, so uploaded videos in the archive don't
+        slow it down. You can also pick files taken out of the archive.
+      </p>
     </div>
   );
 }

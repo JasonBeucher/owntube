@@ -3,6 +3,7 @@ import { z } from "zod";
 import { interactions } from "@/server/db/schema";
 import { clearRecommendationCachesForUser } from "@/server/recommendation/engine";
 import { getUserSettings, upsertUserSettings } from "@/server/settings/profile";
+import { scheduleTitleBackfill } from "@/server/takeout/title-backfill";
 import { protectedProcedure, router } from "@/server/trpc/init";
 
 const interactionTypeSchema = z.enum(["like", "dislike", "save"]);
@@ -94,7 +95,7 @@ export const interactionsRouter = router({
       }),
     )
     .query(({ ctx, input }) => {
-      return ctx.db
+      const rows = ctx.db
         .select({
           videoId: interactions.videoId,
           channelId: interactions.channelId,
@@ -112,6 +113,11 @@ export const interactionsRouter = router({
         .orderBy(desc(interactions.createdAt))
         .limit(input.limit)
         .all();
+      // An imported Watch later lists ids only; titles arrive in the background.
+      if (rows.some((row) => !row.videoTitle)) {
+        scheduleTitleBackfill(ctx.db, ctx.userId);
+      }
+      return rows;
     }),
   blockRecommendationChannel: protectedProcedure
     .input(z.object({ channelId: z.string().min(1).max(128) }))

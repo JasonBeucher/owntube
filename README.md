@@ -11,7 +11,7 @@ It's a solo side-project. Code is meant to stay maintainable by one person, so t
 - Watch page with its own player: HLS, progressive and split audio/video sources, live streams, chapters, storyboard previews, captions, SponsorBlock, end screen with autoplay
 - A mini player that keeps playing across pages, muted hover previews on cards, a vertical Shorts feed
 - Channel pages, subscriptions grouped by day, search with channels and your own history
-- My owntube: watch later, local playlists, watch history with search, YouTube Takeout import
+- My owntube: watch later, local playlists, watch history with search, and a Google Takeout import that reads the .zip in the browser (history with titles, subscriptions, playlists, Watch later; importing again adds only what is missing)
 - Auth.js (credentials + bcrypt), multi-user accounts
 - Dark and light themes, per-user Piped/Invidious overrides with health checks, JSON backup export/import, OPML export of subscriptions
 - PWA (manifest + service worker)

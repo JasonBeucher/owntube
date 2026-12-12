@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { playlistItems, playlists } from "@/server/db/schema";
+import { scheduleTitleBackfill } from "@/server/takeout/title-backfill";
 import { protectedProcedure, router } from "@/server/trpc/init";
 
 function nowUnix(): number {
@@ -136,6 +137,10 @@ export const playlistsRouter = router({
         .where(eq(playlistItems.playlistId, input.playlistId))
         .orderBy(asc(playlistItems.addedAt))
         .all();
+      // Imported playlists list ids only; titles arrive in the background.
+      if (items.some((item) => !item.videoTitle)) {
+        scheduleTitleBackfill(ctx.db, ctx.userId);
+      }
       return { items };
     }),
 
