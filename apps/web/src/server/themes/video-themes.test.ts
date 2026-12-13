@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { users, videoThemes } from "@/server/db/schema";
 import type { UnifiedVideo } from "@/server/services/proxy.types";
 import {
+  clearAiThemes,
   deleteTheme,
   insertThemes,
   mergeThemes,
@@ -153,9 +154,10 @@ describe("video themes", () => {
     );
   });
 
-  it("keeps the sorted videos of a merged theme and drops a deleted one's", () => {
+  it("keeps the sorted videos of a merged theme and sorts a deleted one's again", () => {
     const { db, userId, fun, gaming } = seed();
-    rememberThemeVideos(db, userId, [video("a", 1), video("b", 1)]);
+    // Old enough that an edit of the themes alone would not sort them again.
+    rememberThemeVideos(db, userId, [video("a", 20), video("b", 21)]);
     saveVideoThemes(
       db,
       userId,
@@ -170,11 +172,43 @@ describe("video themes", () => {
     expect(sortedVideoThemes(db, userId, ["a"]).get("a")).toBe(fun.id);
 
     deleteTheme(db, userId, fun.id);
-    expect(sortedVideoThemes(db, userId, ["a", "b"])).toEqual(
-      new Map([
-        ["a", null],
-        ["b", null],
-      ]),
+    expect(sortedVideoThemes(db, userId, ["a", "b"]).size).toBe(0);
+    expect(
+      pendingThemeVideos(db, userId, themesVersion([gaming]), 10).map(
+        (row) => row.videoId,
+      ),
+    ).toEqual(["a", "b"]);
+  });
+
+  it("sorts again the videos of the themes a rebuild clears", () => {
+    const { db, userId, fun } = seed();
+    const [aiTheme] = insertThemes(
+      db,
+      userId,
+      [{ slug: "cuisine", name: "Cuisine", description: "", examples: [] }],
+      "ai",
+    );
+    if (!aiTheme) throw new Error("theme not created");
+    rememberThemeVideos(db, userId, [
+      video("recipe", 20),
+      video("concept", 20),
+    ]);
+    saveVideoThemes(
+      db,
+      userId,
+      [
+        { videoId: "recipe", themeId: aiTheme.id },
+        { videoId: "concept", themeId: fun.id },
+      ],
+      "v1",
+    );
+
+    expect(clearAiThemes(db, userId)).toEqual({
+      themesDeleted: 1,
+      classificationsDeleted: 0,
+    });
+    expect(sortedVideoThemes(db, userId, ["recipe", "concept"])).toEqual(
+      new Map([["concept", fun.id]]),
     );
   });
 

@@ -256,10 +256,22 @@ export function clearAiThemes(
       .filter((id): id is number => id !== null);
     const conditions = [eq(themes.userId, userId), eq(themes.source, "ai")];
     if (usedIds.length > 0) conditions.push(notInArray(themes.id, usedIds));
-    const deleted = tx
-      .delete(themes)
+    const deletedIds = tx
+      .select({ id: themes.id })
+      .from(themes)
       .where(and(...conditions))
-      .run();
+      .all()
+      .map((row) => row.id);
+    requeueThemeVideos(tx, userId, deletedIds);
+    const deleted =
+      deletedIds.length > 0
+        ? tx
+            .delete(themes)
+            .where(
+              and(eq(themes.userId, userId), inArray(themes.id, deletedIds)),
+            )
+            .run()
+        : { changes: 0 };
     return {
       themesDeleted: Number(deleted.changes ?? 0),
       classificationsDeleted: Number(classifications.changes ?? 0),
@@ -296,8 +308,35 @@ export function channelIdsOfTheme(
 }
 
 export function deleteTheme(db: AppDb, userId: number, themeId: number): void {
-  db.delete(themes)
-    .where(and(eq(themes.userId, userId), eq(themes.id, themeId)))
+  db.transaction((tx) => {
+    requeueThemeVideos(tx, userId, [themeId]);
+    tx.delete(themes)
+      .where(and(eq(themes.userId, userId), eq(themes.id, themeId)))
+      .run();
+  });
+}
+
+type AppTransaction = Parameters<Parameters<AppDb["transaction"]>[0]>[0];
+
+/**
+ * Videos sorted into themes about to be deleted go back to the LLM's queue,
+ * first in line; meanwhile they follow their channel. Left as they were,
+ * they would count as "Other" and leave every row.
+ */
+function requeueThemeVideos(
+  tx: AppTransaction,
+  userId: number,
+  themeIds: readonly number[],
+): void {
+  if (themeIds.length === 0) return;
+  tx.update(videoThemes)
+    .set({ themeId: null, classifiedAt: null, themesVersion: null })
+    .where(
+      and(
+        eq(videoThemes.userId, userId),
+        inArray(videoThemes.themeId, [...themeIds]),
+      ),
+    )
     .run();
 }
 

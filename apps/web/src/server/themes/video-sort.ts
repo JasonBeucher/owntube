@@ -38,6 +38,11 @@ import {
  */
 
 const BATCH_SIZE = 30;
+/**
+ * The model reasons before it answers: a batch of 30 took about 2,500
+ * tokens in production, too close to a 3,000 cap that would cut the JSON.
+ */
+const VIDEO_SORT_MAX_TOKENS = 8000;
 const RUN_MAX_VIDEOS = 600;
 const SCAN_INTERVAL_SEC = 6 * 3600;
 /** Channel pages the subscriptions feed cached recently spare an RSS read. */
@@ -151,7 +156,7 @@ export async function runVideoSort(
           batch.map(promptVideo),
         ),
         classificationAnswerSchema,
-        { purpose: "themes.videos", maxTokens: 3000 },
+        { purpose: "themes.videos", maxTokens: VIDEO_SORT_MAX_TOKENS },
       );
     } catch (error) {
       if (!(error instanceof LlmInvalidAnswerError)) throw error;
