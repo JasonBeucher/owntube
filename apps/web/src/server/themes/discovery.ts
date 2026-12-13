@@ -14,6 +14,11 @@ import {
   getUserSettings,
 } from "@/server/settings/profile";
 import {
+  recordThemeRun,
+  type ThemeRunRecorder,
+  type ThemeRunSummary,
+} from "@/server/themes/activity";
+import {
   buildDiscoveryMessages,
   type DiscoverySearch,
   discoveryAnswerSchema,
@@ -123,14 +128,18 @@ export function clearDiscoverySearches(db: AppDb, userId: number): void {
     .run();
 }
 
-async function generateSearches(db: AppDb, userId: number): Promise<void> {
+async function generateSearches(
+  db: AppDb,
+  userId: number,
+  recorder: ThemeRunRecorder,
+): Promise<{ value: undefined; summary: ThemeRunSummary }> {
   const assignments = readChannelThemes(db, userId);
   const weights = channelWatchWeights(db, userId, nowUnix());
   const topThemes = pickHomeThemes(
     rankThemes(listUserThemes(db, userId), themeWeights(assignments, weights)),
     PROMPT_THEMES,
   );
-  if (topThemes.length < MIN_THEMES) return;
+  if (topThemes.length < MIN_THEMES) return { value: undefined, summary: {} };
   const channels = listSubscribedChannels(db, userId);
   const names = new Map(
     channels.map((channel) => [channel.channelId, channel.name]),
@@ -158,13 +167,33 @@ async function generateSearches(db: AppDb, userId: number): Promise<void> {
     new Set(topThemes.map((theme) => theme.slug)),
   );
   if (searches.length > 0) writeSearches(db, userId, searches);
+  const themeNames = new Map(
+    topThemes.map((theme) => [theme.slug, theme.name]),
+  );
+  recorder.addDetails(
+    searches.map((search) => ({
+      type: "search",
+      query: search.query,
+      theme:
+        search.themeSlug !== null
+          ? (themeNames.get(search.themeSlug) ?? null)
+          : null,
+    })),
+  );
+  return { value: undefined, summary: { searches: searches.length } };
+}
+
+export function isGeneratingSearches(userId: number): boolean {
+  return generating.has(userId);
 }
 
 /** Asks the LLM for new searches in the background, once at a time. */
 function scheduleSearchGeneration(db: AppDb, userId: number): void {
   if (generating.has(userId) || isThemePassRunning(userId)) return;
   generating.add(userId);
-  void generateSearches(db, userId)
+  void recordThemeRun(db, userId, "discovery", "daily", (recorder) =>
+    generateSearches(db, userId, recorder),
+  )
     .catch((error) =>
       logger.warn("themes.discovery_failed", {
         userId,

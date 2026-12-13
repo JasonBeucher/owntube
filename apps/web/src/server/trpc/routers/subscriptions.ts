@@ -618,7 +618,10 @@ export const subscriptionsRouter = router({
           target: [subscriptions.userId, subscriptions.channelId],
         })
         .run();
-      scheduleThemePass(ctx.db, ctx.userId, { force: true });
+      scheduleThemePass(ctx.db, ctx.userId, {
+        force: true,
+        trigger: "subscription",
+      });
       return { ok: true as const };
     }),
 

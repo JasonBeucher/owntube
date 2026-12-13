@@ -161,6 +161,22 @@ export function pendingThemeVideos(
     });
 }
 
+/** Videos the LLM has sorted, whatever their theme. */
+export function countSortedThemeVideos(db: AppDb, userId: number): number {
+  return (
+    db
+      .select({ count: sql<number>`count(*)` })
+      .from(videoThemes)
+      .where(
+        and(
+          eq(videoThemes.userId, userId),
+          isNotNull(videoThemes.classifiedAt),
+        ),
+      )
+      .get()?.count ?? 0
+  );
+}
+
 export function countPendingThemeVideos(
   db: AppDb,
   userId: number,

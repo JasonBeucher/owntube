@@ -1,12 +1,15 @@
+import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   channelMeta,
   subscriptions,
+  themes,
   users,
   videoCache,
 } from "@/server/db/schema";
 import { channelCacheKey } from "@/server/services/proxy/cache";
 import type { UnifiedVideo } from "@/server/services/proxy.types";
+import type { ThemeRunDetail } from "@/server/themes/activity";
 import { insertThemes, nowUnix } from "@/server/themes/store";
 import { resetVideoSortScans, runVideoSort } from "@/server/themes/video-sort";
 import {
@@ -163,7 +166,22 @@ describe("runVideoSort", () => {
       }),
     ]);
 
-    const result = await runVideoSort(db, userId);
+    const details: ThemeRunDetail[] = [];
+    const result = await runVideoSort(db, userId, {
+      onDetails: (batch) => details.push(...batch),
+    });
+    expect(details).toContainEqual({
+      type: "video",
+      channel: "Inoxtag",
+      title: "Fortnite avec les abonnés",
+      to: "Gaming",
+    });
+    expect(details).toContainEqual({
+      type: "video",
+      channel: "FastGoodCuisine",
+      title: "Recette du burger",
+      to: null,
+    });
 
     expect(result).toEqual({ sorted: 4, remaining: 0, skipped: 0 });
     expect(
@@ -205,12 +223,47 @@ describe("runVideoSort", () => {
       video("mystere", "Une vidéo sans réponse", 0),
     ]);
 
-    const result = await runVideoSort(db, userId);
+    const details: ThemeRunDetail[] = [];
+    const result = await runVideoSort(db, userId, {
+      onDetails: (batch) => details.push(...batch),
+    });
+    // No answer: the video is listed without a theme.
+    expect(details).toContainEqual({
+      type: "video",
+      channel: "Inoxtag",
+      title: "Une vidéo sans réponse",
+    });
 
     expect(result).toMatchObject({ sorted: 3, skipped: 1, remaining: 1 });
     expect(
       countPendingThemeVideos(db, userId, themesVersion([fun, gaming])),
     ).toBe(1);
+  });
+
+  it("reports the theme a video leaves when it is sorted again", async () => {
+    const { db, userId, fun, gaming } = seed();
+    await runVideoSort(db, userId);
+    // The user edits a description: recent videos are sorted again.
+    db.update(themes)
+      .set({ description: "Jeux vidéo, streams et concepts de youtubeurs" })
+      .where(eq(themes.id, gaming.id))
+      .run();
+    ANSWERS["On a traversé l'Atlantique"] = "gaming";
+    try {
+      const details: ThemeRunDetail[] = [];
+      await runVideoSort(db, userId, {
+        onDetails: (batch) => details.push(...batch),
+      });
+      expect(details).toContainEqual({
+        type: "video",
+        channel: "Inoxtag",
+        title: "On a traversé l'Atlantique",
+        from: fun.name,
+        to: gaming.name,
+      });
+    } finally {
+      ANSWERS["On a traversé l'Atlantique"] = "divertissement";
+    }
   });
 
   it("does nothing without themes", async () => {

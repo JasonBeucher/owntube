@@ -8,6 +8,7 @@ import {
 } from "@/server/db/schema";
 import { LlmUnavailableError } from "@/server/errors/llm-unavailable";
 import { channelCacheKey } from "@/server/services/proxy/cache";
+import type { ThemeRunDetail } from "@/server/themes/activity";
 import { runThemePass } from "@/server/themes/pipeline";
 import {
   clearAiThemes,
@@ -150,8 +151,20 @@ describe("runThemePass", () => {
 
   it("creates themes, then classifies every subscription", async () => {
     const { db, sqlite, userId } = seed();
-    const result = await runThemePass(db, userId);
+    const details: ThemeRunDetail[] = [];
+    const result = await runThemePass(db, userId, {
+      onDetails: (batch) => details.push(...batch),
+    });
     expect(result).toMatchObject({ classified: 4, themesAdded: 3 });
+    expect(details.filter((detail) => detail.type === "theme")).toHaveLength(3);
+    expect(details).toContainEqual({
+      type: "channel",
+      channel: "GOTAGA",
+      theme: "Jeux vidéo",
+      secondary: "Divertissement",
+      confidence: 0.8,
+      phase: "classify",
+    });
 
     const themes = listUserThemes(db, userId);
     expect(

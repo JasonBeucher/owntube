@@ -1,6 +1,7 @@
 import { mapWithConcurrency } from "@/lib/map-with-concurrency";
 import type { AppDb } from "@/server/db/client";
 import { LlmInvalidAnswerError } from "@/server/errors/llm-unavailable";
+import type { ThemeRunDetail, VideoRunDetail } from "@/server/themes/activity";
 import { askLlm } from "@/server/themes/pipeline";
 import {
   buildVideoClassificationMessages,
@@ -26,6 +27,7 @@ import {
   pruneThemeVideos,
   rememberThemeVideos,
   saveVideoThemes,
+  sortedVideoThemes,
   themesVersion,
 } from "@/server/themes/video-themes";
 
@@ -106,6 +108,15 @@ function promptThemes(themeRows: readonly ThemeRow[]): ThemeForPrompt[] {
   }));
 }
 
+/** A video of the Activity page; without `to`, the LLM gave no answer. */
+function videoDetail({ video }: PendingVideo): VideoRunDetail {
+  return {
+    type: "video",
+    channel: video.channelName?.trim() || "Unknown channel",
+    title: video.title,
+  };
+}
+
 function promptVideo({ video }: PendingVideo): VideoForPrompt {
   return {
     channel: video.channelName?.trim() || "chaîne inconnue",
@@ -124,6 +135,8 @@ export async function runVideoSort(
   options: {
     maxVideos?: number;
     onProgress?: (progress: VideoSortProgress) => void;
+    /** What each batch did, for the Activity page. */
+    onDetails?: (details: ThemeRunDetail[]) => void;
   } = {},
 ): Promise<VideoSortResult> {
   await noteSubscriptionVideos(db, userId);
@@ -161,15 +174,24 @@ export async function runVideoSort(
     } catch (error) {
       if (!(error instanceof LlmInvalidAnswerError)) throw error;
       for (const pending of batch) skipped.add(pending.videoId);
+      options.onDetails?.(batch.map((pending) => videoDetail(pending)));
       continue;
     }
     // Themes edited while the LLM answered: the answer maps onto the themes
     // that exist now; the old signature makes those videos sorted again.
-    const idBySlug = new Map(
-      listUserThemes(db, userId).map((theme) => [theme.slug, theme.id]),
+    const themesNow = listUserThemes(db, userId);
+    const idBySlug = new Map(themesNow.map((theme) => [theme.slug, theme.id]));
+    const nameById = new Map(themesNow.map((theme) => [theme.id, theme.name]));
+    const themeName = (themeId: number | null) =>
+      themeId === null ? null : (nameById.get(themeId) ?? null);
+    const before = sortedVideoThemes(
+      db,
+      userId,
+      batch.map((pending) => pending.videoId),
     );
     const validSlugs = new Set(idBySlug.keys());
     const answers: { videoId: string; themeId: number | null }[] = [];
+    const details: ThemeRunDetail[] = [];
     batch.forEach((pending, index) => {
       const slug = normalizeVideoTheme(
         answer[videoClassificationKey(index)],
@@ -177,14 +199,20 @@ export async function runVideoSort(
       );
       if (slug === undefined) {
         skipped.add(pending.videoId);
+        details.push(videoDetail(pending));
         return;
       }
-      answers.push({
-        videoId: pending.videoId,
-        themeId: slug === null ? null : (idBySlug.get(slug) ?? null),
+      const themeId = slug === null ? null : (idBySlug.get(slug) ?? null);
+      answers.push({ videoId: pending.videoId, themeId });
+      const previous = before.get(pending.videoId);
+      details.push({
+        ...videoDetail(pending),
+        ...(previous !== undefined ? { from: themeName(previous) } : {}),
+        to: themeName(themeId),
       });
     });
     saveVideoThemes(db, userId, answers, version);
+    options.onDetails?.(details);
     sorted += answers.length;
   }
   const remaining = countPendingThemeVideos(

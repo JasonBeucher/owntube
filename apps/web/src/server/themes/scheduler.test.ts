@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppDb } from "@/server/db/client";
 import { LlmUnavailableError } from "@/server/errors/llm-unavailable";
+import { recordThemeRun } from "@/server/themes/activity";
 import { runThemePass } from "@/server/themes/pipeline";
 import {
+  getThemeActivity,
   getThemePassStatus,
   getVideoSortStatus,
   isThemePassRunning,
@@ -13,6 +15,20 @@ import { runVideoSort } from "@/server/themes/video-sort";
 
 vi.mock("@/server/themes/pipeline", () => ({ runThemePass: vi.fn() }));
 vi.mock("@/server/themes/video-sort", () => ({ runVideoSort: vi.fn() }));
+// The passes' records are tested with a database in activity.test.ts.
+vi.mock("@/server/themes/activity", () => ({
+  recordThemeRun: vi.fn(
+    async (
+      _db: unknown,
+      _userId: number,
+      _kind: string,
+      _trigger: string,
+      work: (recorder: unknown) => Promise<{ value: unknown }>,
+    ) =>
+      (await work({ addDetails: () => undefined, setSummary: () => undefined }))
+        .value,
+  ),
+}));
 
 const db = {} as AppDb;
 const NOTHING_DONE = {
@@ -108,6 +124,7 @@ describe("scheduleVideoSort", () => {
     vi.unstubAllEnvs();
     vi.mocked(runThemePass).mockReset();
     vi.mocked(runVideoSort).mockReset();
+    vi.mocked(recordThemeRun).mockClear();
   });
 
   it("waits after a run with nothing to sort, unless the themes changed", async () => {
@@ -127,6 +144,15 @@ describe("scheduleVideoSort", () => {
     await vi.waitFor(() => expect(runVideoSort).toHaveBeenCalledTimes(2));
     await sortSettled(202);
     expect(scheduleVideoSort(db, 202)).toBe(false);
+    expect(
+      vi
+        .mocked(recordThemeRun)
+        .mock.calls.filter((call) => call[1] === 202)
+        .map((call) => [call[2], call[3]]),
+    ).toEqual([
+      ["videos", "home"],
+      ["videos", "continued"],
+    ]);
   });
 
   it("pauses after an outage", async () => {
@@ -147,6 +173,38 @@ describe("scheduleVideoSort", () => {
     await settled(204);
     await vi.waitFor(() =>
       expect(runVideoSort).toHaveBeenCalledWith(db, 204, expect.anything()),
+    );
+    expect(
+      vi
+        .mocked(recordThemeRun)
+        .mock.calls.filter((call) => call[1] === 204)
+        .map((call) => call[3]),
+    ).toEqual(["home", "new-themes"]);
+  });
+
+  it("tells which pass runs and which one waits its turn", async () => {
+    let finishPass: (() => void) | undefined;
+    vi.mocked(runThemePass).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishPass = () => resolve(NOTHING_DONE);
+        }),
+    );
+    scheduleThemePass(db, 205, { trigger: "subscription" });
+    scheduleVideoSort(db, 205);
+    await vi.waitFor(() => expect(finishPass).toBeDefined());
+    expect(getThemeActivity(205)).toMatchObject({
+      channels: { state: "running" },
+      videos: { state: "waiting" },
+    });
+    finishPass?.();
+    await sortSettled(205);
+    expect(getThemeActivity(205)).toMatchObject({
+      channels: { state: "idle" },
+      videos: { state: "idle" },
+    });
+    expect(getThemeActivity(205).channels.nextCheckAt).toBeGreaterThan(
+      Date.now() / 1000,
     );
   });
 });

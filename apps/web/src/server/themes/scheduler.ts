@@ -2,6 +2,11 @@ import { logger } from "@/lib/logger";
 import type { AppDb } from "@/server/db/client";
 import { LlmUnavailableError } from "@/server/errors/llm-unavailable";
 import { isLlmEnabled } from "@/server/llm/client";
+import {
+  recordThemeRun,
+  type ThemeRunKind,
+  type ThemeRunTrigger,
+} from "@/server/themes/activity";
 import { runThemePass, type ThemePassPhase } from "@/server/themes/pipeline";
 import { clearThemeRowsCache } from "@/server/themes/rows-cache";
 import {
@@ -39,6 +44,8 @@ const resumeAfter = new Map<number, number>();
 /** Channels the LLM could not classify, retried after a restart or a rebuild. */
 const skippedChannels = new Map<number, Set<string>>();
 let queue: Promise<void> = Promise.resolve();
+/** The pass the queue is running for each user, if any. */
+const executing = new Map<number, Exclude<ThemeRunKind, "discovery">>();
 
 const IDLE: ThemePassStatus = {
   state: "idle",
@@ -76,7 +83,11 @@ function updateStatus(userId: number, patch: Partial<ThemePassStatus>): void {
 export function scheduleThemePass(
   db: AppDb,
   userId: number,
-  options: { rebuild?: boolean; force?: boolean } = {},
+  options: {
+    rebuild?: boolean;
+    force?: boolean;
+    trigger?: ThemeRunTrigger;
+  } = {},
 ): boolean {
   if (!isLlmEnabled() || runningUsers.has(userId)) return false;
   if (!options.force && (resumeAfter.get(userId) ?? 0) > Date.now()) {
@@ -86,19 +97,38 @@ export function scheduleThemePass(
   resumeAfter.delete(userId);
   runningUsers.add(userId);
   updateStatus(userId, { state: "running", phase: null, done: 0, total: 0 });
-  const startedAt = Date.now();
   let themesChanged = false;
   queue = queue.then(async () => {
+    const startedAt = Date.now();
+    executing.set(userId, "channels");
     try {
       const skipped = skippedChannels.get(userId) ?? new Set<string>();
-      const result = await runThemePass(db, userId, {
-        rebuild: options.rebuild,
-        skipChannelIds: skipped,
-        onProgress: (progress) => {
-          updateStatus(userId, progress);
-          if (progress.phase !== "taxonomy") clearThemeRowsCache(userId);
+      const result = await recordThemeRun(
+        db,
+        userId,
+        "channels",
+        options.trigger ?? "home",
+        async (recorder) => {
+          const passResult = await runThemePass(db, userId, {
+            rebuild: options.rebuild,
+            skipChannelIds: skipped,
+            onProgress: (progress) => {
+              updateStatus(userId, progress);
+              if (progress.phase !== "taxonomy") clearThemeRowsCache(userId);
+            },
+            onDetails: recorder.addDetails,
+          });
+          return {
+            value: passResult,
+            summary: {
+              classified: passResult.classified,
+              reclassified: passResult.reclassified,
+              themesAdded: passResult.themesAdded,
+              skipped: passResult.skippedChannelIds.length,
+            },
+          };
         },
-      });
+      );
       for (const channelId of result.skippedChannelIds) skipped.add(channelId);
       skippedChannels.set(userId, skipped);
       const changed =
@@ -137,10 +167,13 @@ export function scheduleThemePass(
         logger.error("themes.pass_failed", { userId, error: message });
       }
     } finally {
+      executing.delete(userId);
       runningUsers.delete(userId);
     }
     // New themes change what the videos may be sorted into.
-    if (themesChanged) scheduleVideoSort(db, userId, { force: true });
+    if (themesChanged) {
+      scheduleVideoSort(db, userId, { force: true, trigger: "new-themes" });
+    }
   });
   return true;
 }
@@ -150,6 +183,8 @@ const VIDEO_SORT_IDLE_MS = 10 * 60_000;
 
 const videoSortRunning = new Set<number>();
 const videoSortResumeAfter = new Map<number, number>();
+/** Users whose last video sorting stopped because the LLM did not answer. */
+const videoSortOutage = new Set<number>();
 const videoSortProgress = new Map<number, VideoSortProgress>();
 
 export function getVideoSortStatus(userId: number): {
@@ -173,21 +208,39 @@ export function getVideoSortStatus(userId: number): {
 export function scheduleVideoSort(
   db: AppDb,
   userId: number,
-  options: { force?: boolean } = {},
+  options: { force?: boolean; trigger?: ThemeRunTrigger } = {},
 ): boolean {
   if (!isLlmEnabled() || videoSortRunning.has(userId)) return false;
   if (!options.force && (videoSortResumeAfter.get(userId) ?? 0) > Date.now()) {
     return false;
   }
   videoSortResumeAfter.delete(userId);
+  videoSortOutage.delete(userId);
   videoSortRunning.add(userId);
-  const startedAt = Date.now();
   let more = false;
   queue = queue.then(async () => {
+    const startedAt = Date.now();
+    executing.set(userId, "videos");
     try {
-      const result = await runVideoSort(db, userId, {
-        onProgress: (progress) => videoSortProgress.set(userId, progress),
-      });
+      const result = await recordThemeRun(
+        db,
+        userId,
+        "videos",
+        options.trigger ?? "home",
+        async (recorder) => {
+          const sortResult = await runVideoSort(db, userId, {
+            onProgress: (progress) => {
+              videoSortProgress.set(userId, progress);
+              recorder.setSummary({
+                sorted: progress.done,
+                remaining: progress.total - progress.done,
+              });
+            },
+            onDetails: recorder.addDetails,
+          });
+          return { value: sortResult, summary: sortResult };
+        },
+      );
       if (result.sorted > 0) clearThemeRowsCache(userId);
       more = result.sorted > 0 && result.remaining > 0;
       if (!more) {
@@ -206,15 +259,80 @@ export function scheduleVideoSort(
         Date.now() + (outage ? OUTAGE_COOLDOWN_MS : VIDEO_SORT_IDLE_MS),
       );
       if (outage) {
+        videoSortOutage.add(userId);
         logger.warn("themes.videos_paused", { userId, error: message });
       } else {
         logger.error("themes.videos_failed", { userId, error: message });
       }
     } finally {
+      executing.delete(userId);
       videoSortRunning.delete(userId);
       videoSortProgress.delete(userId);
     }
-    if (more) scheduleVideoSort(db, userId, { force: true });
+    if (more) {
+      scheduleVideoSort(db, userId, { force: true, trigger: "continued" });
+    }
   });
   return true;
+}
+
+export type ThemeWorkState = {
+  /** `waiting`: queued behind another pass. */
+  state: "running" | "waiting" | "paused" | "idle";
+  /**
+   * Unix seconds from which a Home visit may start the next pass, when that
+   * is later than now (a pause after an outage, or a rest after an idle run).
+   */
+  nextCheckAt: number | null;
+};
+
+function nextCheckAt(resumeAt: number | undefined): number | null {
+  return resumeAt && resumeAt > Date.now() ? Math.ceil(resumeAt / 1000) : null;
+}
+
+/** Live state of the channel and video sorting, for the Activity page. */
+export function getThemeActivity(userId: number): {
+  channels: ThemeWorkState & {
+    phase: ThemePassPhase | null;
+    done: number;
+    total: number;
+    lastError: string | null;
+  };
+  videos: ThemeWorkState & { done: number; total: number };
+} {
+  const passStatus = getThemePassStatus(userId);
+  const videoStatus = getVideoSortStatus(userId);
+  const now = executing.get(userId);
+  const channelsNext = nextCheckAt(resumeAfter.get(userId));
+  const videosNext = nextCheckAt(videoSortResumeAfter.get(userId));
+  return {
+    channels: {
+      state:
+        now === "channels"
+          ? "running"
+          : runningUsers.has(userId)
+            ? "waiting"
+            : passStatus.state === "paused"
+              ? "paused"
+              : "idle",
+      nextCheckAt: channelsNext,
+      phase: now === "channels" ? passStatus.phase : null,
+      done: passStatus.done,
+      total: passStatus.total,
+      lastError: passStatus.lastError,
+    },
+    videos: {
+      state:
+        now === "videos"
+          ? "running"
+          : videoSortRunning.has(userId)
+            ? "waiting"
+            : videoSortOutage.has(userId) && videosNext !== null
+              ? "paused"
+              : "idle",
+      nextCheckAt: videosNext,
+      done: videoStatus.done,
+      total: videoStatus.total,
+    },
+  };
 }

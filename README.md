@@ -62,6 +62,7 @@ For a fully local setup with a self-hosted Invidious, run `bash scripts/setup-in
 | `/subscriptions`               | Latest uploads from your channels, grouped by day      |
 | `/themes`                      | Themes of your channels (needs a local AI)             |
 | `/themes/:themeId`             | A theme's latest videos and its channels               |
+| `/themes/activity`             | What the local AI is doing, and its last five passes   |
 | `/channel/:channelId`          | Channel profile: Videos, Shorts, About                 |
 | `/search`                      | Videos, channels and matches from your history         |
 | `/library`                     | My owntube: watch later, playlists, history, Takeout   |

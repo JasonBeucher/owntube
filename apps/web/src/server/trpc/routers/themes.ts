@@ -4,9 +4,11 @@ import { slugifyThemeName, uniqueThemeSlug } from "@/lib/home-theme-slug";
 import { normalizeYoutubeChannelId } from "@/lib/youtube-channel-id";
 import type { AppDb } from "@/server/db/client";
 import { isLlmEnabled } from "@/server/llm/client";
+import { listThemeRuns, readThemeRunDetails } from "@/server/themes/activity";
 import {
   buildDiscoveryRow,
   clearDiscoverySearches,
+  isGeneratingSearches,
 } from "@/server/themes/discovery";
 import { rankThemes, themeWeights } from "@/server/themes/ranking";
 import {
@@ -17,6 +19,7 @@ import {
 } from "@/server/themes/responses";
 import { clearThemeRowsCache } from "@/server/themes/rows-cache";
 import {
+  getThemeActivity,
   getThemePassStatus,
   getVideoSortStatus,
   isThemePassRunning,
@@ -45,6 +48,11 @@ import {
   buildThemeFeed,
   subscribedAssignments,
 } from "@/server/themes/theme-videos";
+import {
+  countPendingThemeVideos,
+  countSortedThemeVideos,
+  themesVersion,
+} from "@/server/themes/video-themes";
 import { protectedProcedure, router } from "@/server/trpc/init";
 
 const themeIdSchema = z.number().int().positive();
@@ -107,7 +115,7 @@ function afterChange(userId: number): { ok: true } {
 
 /** The themes the LLM sorts videos into changed: recent videos are sorted again. */
 function afterThemesEdited(db: AppDb, userId: number): { ok: true } {
-  scheduleVideoSort(db, userId, { force: true });
+  scheduleVideoSort(db, userId, { force: true, trigger: "themes-edited" });
   return afterChange(userId);
 }
 
@@ -254,6 +262,46 @@ export const themesRouter = router({
       enabled: isLlmEnabled(),
       videos: await buildDiscoveryRow(ctx.db, ctx.userId, input.limit),
     })),
+
+  /** What the local LLM is doing now, and its last passes. */
+  activity: protectedProcedure.query(({ ctx }) => {
+    const live = getThemeActivity(ctx.userId);
+    const subscriptionCount = listSubscribedChannels(ctx.db, ctx.userId).length;
+    return {
+      enabled: isLlmEnabled(),
+      channels: {
+        ...live.channels,
+        classifiedCount:
+          subscriptionCount - countUnclassifiedChannels(ctx.db, ctx.userId),
+        subscriptionCount,
+      },
+      videos: {
+        ...live.videos,
+        sortedCount: countSortedThemeVideos(ctx.db, ctx.userId),
+        waitingCount: countPendingThemeVideos(
+          ctx.db,
+          ctx.userId,
+          themesVersion(listUserThemes(ctx.db, ctx.userId)),
+        ),
+      },
+      discovery: { running: isGeneratingSearches(ctx.userId) },
+      runs: listThemeRuns(ctx.db, ctx.userId),
+    };
+  }),
+
+  /** What one of the last passes did, item by item. */
+  activityRun: protectedProcedure
+    .input(z.object({ runId: z.number().int().positive() }))
+    .query(({ ctx, input }) => {
+      const details = readThemeRunDetails(ctx.db, ctx.userId, input.runId);
+      if (!details) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "This pass is no longer kept",
+        });
+      }
+      return { details };
+    }),
 
   themeFeed: protectedProcedure
     .input(z.object({ themeId: themeIdSchema }))
@@ -439,7 +487,11 @@ export const themesRouter = router({
     }
     const cleared = clearAiThemes(ctx.db, ctx.userId);
     clearDiscoverySearches(ctx.db, ctx.userId);
-    scheduleThemePass(ctx.db, ctx.userId, { rebuild: true, force: true });
+    scheduleThemePass(ctx.db, ctx.userId, {
+      rebuild: true,
+      force: true,
+      trigger: "rebuild",
+    });
     afterChange(ctx.userId);
     return cleared;
   }),

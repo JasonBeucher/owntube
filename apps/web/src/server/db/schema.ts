@@ -310,6 +310,38 @@ export const videoThemes = sqliteTable(
   ],
 );
 
+/**
+ * The last passes of the local LLM for a user (channel sorting, video
+ * sorting, Discover searches), for the Activity page: what started them,
+ * what they did and what the LLM cost. Only the most recent few are kept.
+ */
+export const themeRuns = sqliteTable(
+  "theme_runs",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: ["channels", "videos", "discovery"] }).notNull(),
+    trigger: text("trigger").notNull(),
+    status: text("status", {
+      enum: ["running", "done", "failed", "paused"],
+    }).notNull(),
+    startedAt: integer("started_at").notNull(),
+    finishedAt: integer("finished_at"),
+    /** Counts, as `ThemeRunSummary`. */
+    summaryJson: text("summary_json").notNull().default("{}"),
+    /** What the pass did, item by item, as `ThemeRunDetail[]`. */
+    detailsJson: text("details_json").notNull().default("[]"),
+    llmCalls: integer("llm_calls").notNull().default(0),
+    llmMs: integer("llm_ms").notNull().default(0),
+    promptTokens: integer("prompt_tokens").notNull().default(0),
+    completionTokens: integer("completion_tokens").notNull().default(0),
+    error: text("error"),
+  },
+  (t) => [index("theme_runs_user_started_idx").on(t.userId, t.startedAt)],
+);
+
 export const videoCache = sqliteTable(
   "video_cache",
   {

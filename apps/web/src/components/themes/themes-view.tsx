@@ -114,7 +114,12 @@ function BuildPanel() {
               : "Your local AI reads each channel's latest titles and description, then sorts every new video into a theme on its own. Channels you place by hand stay where you put them."}
           </p>
         </div>
-        <RebuildButton disabled={running} onDone={refresh} />
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" asChild>
+            <Link href="/themes/activity">Activity</Link>
+          </Button>
+          <RebuildButton disabled={running} onDone={refresh} />
+        </div>
       </div>
     </div>
   );

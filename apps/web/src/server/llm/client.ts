@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { z } from "zod";
 import { logger } from "@/lib/logger";
 import { normalizeUpstreamBaseUrl } from "@/lib/upstream-base-url";
@@ -41,6 +42,31 @@ export function isLlmEnabled(): boolean {
 }
 
 export type LlmMessage = { role: "system" | "user"; content: string };
+
+/** What the LLM answered within a tracked piece of work. */
+export type LlmUsage = {
+  calls: number;
+  durationMs: number;
+  promptTokens: number;
+  completionTokens: number;
+};
+
+export function emptyLlmUsage(): LlmUsage {
+  return { calls: 0, durationMs: 0, promptTokens: 0, completionTokens: 0 };
+}
+
+const usageScope = new AsyncLocalStorage<LlmUsage>();
+
+/**
+ * Runs `work`, adding every LLM answer it waits for to `usage`. The object
+ * is filled as the work goes, so it holds the cost of a failed run too.
+ */
+export function trackLlmUsage<T>(
+  usage: LlmUsage,
+  work: () => Promise<T>,
+): Promise<T> {
+  return usageScope.run(usage, work);
+}
 
 export type ChatJsonOptions = {
   /** Short name of the call, for the logs. */
@@ -139,12 +165,20 @@ export async function chatJson<T>(
     throw new LlmInvalidAnswerError("LLM answer has no message");
   }
   const usage = completion.data.usage;
+  const durationMs = Date.now() - startedAt;
   logger.info("llm.request", {
     purpose: options.purpose,
-    durationMs: Date.now() - startedAt,
+    durationMs,
     promptTokens: usage?.prompt_tokens,
     completionTokens: usage?.completion_tokens,
   });
+  const tracked = usageScope.getStore();
+  if (tracked) {
+    tracked.calls++;
+    tracked.durationMs += durationMs;
+    tracked.promptTokens += usage?.prompt_tokens ?? 0;
+    tracked.completionTokens += usage?.completion_tokens ?? 0;
+  }
   const parsed = schema.safeParse(
     extractJsonObject(completion.data.choices[0]?.message.content ?? ""),
   );

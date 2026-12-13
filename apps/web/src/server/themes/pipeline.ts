@@ -10,6 +10,7 @@ import {
 } from "@/server/llm/client";
 import type { ProxySourceOverrides } from "@/server/services/proxy";
 import { getUserProxyOverrides } from "@/server/settings/profile";
+import type { ThemeRunDetail } from "@/server/themes/activity";
 import {
   type ChannelContext,
   loadChannelContext,
@@ -65,6 +66,8 @@ export type ThemePassOptions = {
   /** Channels that already failed in this process; left for a later pass. */
   skipChannelIds?: ReadonlySet<string>;
   onProgress?: (progress: ThemePassProgress) => void;
+  /** What the pass did, batch by batch, for the Activity page. */
+  onDetails?: (details: ThemeRunDetail[]) => void;
 };
 
 export type ThemePassResult = {
@@ -202,6 +205,17 @@ export async function runThemePass(
   );
   const report = (phase: ThemePassPhase, done: number, total: number) =>
     options.onProgress?.({ phase, done, total });
+  const addThemes = (proposals: Parameters<typeof insertThemes>[2]) => {
+    const added = insertThemes(db, userId, proposals, "ai");
+    options.onDetails?.(
+      added.map((theme) => ({
+        type: "theme",
+        name: theme.name,
+        description: theme.description,
+      })),
+    );
+    return added.length;
+  };
 
   const themeRows = listUserThemes(db, userId);
 
@@ -246,13 +260,14 @@ export async function runThemePass(
         "The taxonomy answer has no usable theme",
       );
     }
-    result.themesAdded += insertThemes(db, userId, proposals, "ai").length;
+    result.themesAdded += addThemes(proposals);
     report("taxonomy", 1, 1);
   }
 
   const classifyBatch = async (
     batch: readonly SubscribedChannel[],
     promptThemes: readonly ThemeForPrompt[],
+    phase: "classify" | "reclassify",
   ): Promise<number> => {
     const loaded = await loadContexts(batch);
     const described = batch.map((channel, index) =>
@@ -274,10 +289,15 @@ export async function runThemePass(
     }
     // The user may merge or delete a theme while the LLM answers: the answer
     // maps onto the themes that exist now, a removed one reading as Other.
-    const idBySlug = new Map(
-      listUserThemes(db, userId).map((theme) => [theme.slug, theme.id]),
+    const themesNow = listUserThemes(db, userId);
+    const idBySlug = new Map(themesNow.map((theme) => [theme.slug, theme.id]));
+    const nameBySlug = new Map(
+      themesNow.map((theme) => [theme.slug, theme.name]),
     );
     const validSlugs = new Set(idBySlug.keys());
+    const nameOf = (slug: string | null) =>
+      slug === null ? null : (nameBySlug.get(slug) ?? null);
+    const details: ThemeRunDetail[] = [];
     let saved = 0;
     batch.forEach((channel, index) => {
       const classification = normalizeClassification(
@@ -300,8 +320,18 @@ export async function runThemePass(
         confidence: classification.confidence,
         context: loaded[index]?.source ?? "name",
       });
-      if (written) saved++;
+      if (!written) return;
+      saved++;
+      details.push({
+        type: "channel",
+        channel: channel.name ?? channel.channelId,
+        theme: nameOf(classification.themeSlug),
+        secondary: nameOf(classification.secondarySlug),
+        confidence: classification.confidence,
+        phase,
+      });
     });
+    options.onDetails?.(details);
     return saved;
   };
 
@@ -326,7 +356,11 @@ export async function runThemePass(
   const batches = chunk(pending, BATCH_SIZE);
   for (const [index, batch] of batches.entries()) {
     report("classify", index * BATCH_SIZE, pending.length);
-    result.classified += await classifyBatch(batch, currentPromptThemes());
+    result.classified += await classifyBatch(
+      batch,
+      currentPromptThemes(),
+      "classify",
+    );
   }
 
   if (result.classified < MISSING_MIN_CLASSIFIED) return result;
@@ -378,7 +412,7 @@ export async function runThemePass(
     return result;
   }
   if (proposals.length === 0) return result;
-  result.themesAdded += insertThemes(db, userId, proposals, "ai").length;
+  result.themesAdded += addThemes(proposals);
 
   const exampleNames = new Set(
     proposals.flatMap((proposal) =>
@@ -396,7 +430,11 @@ export async function runThemePass(
   const reclassifyBatches = chunk(toReclassify, BATCH_SIZE);
   for (const [index, batch] of reclassifyBatches.entries()) {
     report("reclassify", index * BATCH_SIZE, toReclassify.length);
-    result.reclassified += await classifyBatch(batch, currentPromptThemes());
+    result.reclassified += await classifyBatch(
+      batch,
+      currentPromptThemes(),
+      "reclassify",
+    );
   }
   return result;
 }
