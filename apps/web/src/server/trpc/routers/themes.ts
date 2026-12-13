@@ -12,13 +12,16 @@ import { rankThemes, themeWeights } from "@/server/themes/ranking";
 import {
   cleanThemeName,
   foldThemeName,
+  THEME_DESCRIPTION_MAX_LENGTH,
   THEME_NAME_MAX_LENGTH,
 } from "@/server/themes/responses";
 import { clearThemeRowsCache } from "@/server/themes/rows-cache";
 import {
   getThemePassStatus,
+  getVideoSortStatus,
   isThemePassRunning,
   scheduleThemePass,
+  scheduleVideoSort,
 } from "@/server/themes/scheduler";
 import {
   channelWatchWeights,
@@ -102,6 +105,12 @@ function afterChange(userId: number): { ok: true } {
   return { ok: true };
 }
 
+/** The themes the LLM sorts videos into changed: recent videos are sorted again. */
+function afterThemesEdited(db: AppDb, userId: number): { ok: true } {
+  scheduleVideoSort(db, userId, { force: true });
+  return afterChange(userId);
+}
+
 export const themesRouter = router({
   status: protectedProcedure.query(({ ctx }) => {
     const enabled = isLlmEnabled();
@@ -110,6 +119,7 @@ export const themesRouter = router({
     return {
       enabled,
       ...getThemePassStatus(ctx.userId),
+      videoSort: getVideoSortStatus(ctx.userId),
       subscriptionCount,
       classifiedCount: subscriptionCount - unclassified,
       themeCount: listUserThemes(ctx.db, ctx.userId).length,
@@ -229,6 +239,7 @@ export const themesRouter = router({
         scheduleThemePass(ctx.db, ctx.userId);
       }
       const rows = await buildHomeThemeRows(ctx.db, ctx.userId, input);
+      scheduleVideoSort(ctx.db, ctx.userId);
       return {
         enabled: true,
         running: isThemePassRunning(ctx.userId),
@@ -302,7 +313,7 @@ export const themesRouter = router({
         [{ slug, name, description: "", examples: [] }],
         "user",
       );
-      afterChange(ctx.userId);
+      afterThemesEdited(ctx.db, ctx.userId);
       return { id: theme?.id ?? 0, name };
     }),
 
@@ -317,7 +328,26 @@ export const themesRouter = router({
         input.themeId,
       );
       touchThemes(ctx.db, ctx.userId, [input.themeId], { name });
-      return afterChange(ctx.userId);
+      return afterThemesEdited(ctx.db, ctx.userId);
+    }),
+
+  /**
+   * What goes in a theme, in the user's words: the LLM reads it to sort the
+   * videos, so the recent ones are sorted again.
+   */
+  describe: protectedProcedure
+    .input(
+      z.object({
+        themeId: themeIdSchema,
+        description: z.string().max(THEME_DESCRIPTION_MAX_LENGTH),
+      }),
+    )
+    .mutation(({ ctx, input }) => {
+      requireTheme(ctx.db, ctx.userId, input.themeId);
+      touchThemes(ctx.db, ctx.userId, [input.themeId], {
+        description: input.description.replace(/\s+/g, " ").trim(),
+      });
+      return afterThemesEdited(ctx.db, ctx.userId);
     }),
 
   setHidden: protectedProcedure
@@ -378,7 +408,7 @@ export const themesRouter = router({
       requireTheme(ctx.db, ctx.userId, input.fromId);
       requireTheme(ctx.db, ctx.userId, input.intoId);
       mergeThemes(ctx.db, ctx.userId, input.fromId, input.intoId);
-      return afterChange(ctx.userId);
+      return afterThemesEdited(ctx.db, ctx.userId);
     }),
 
   /** Deletes a theme; its channels go to Other. */
@@ -387,7 +417,7 @@ export const themesRouter = router({
     .mutation(({ ctx, input }) => {
       requireTheme(ctx.db, ctx.userId, input.themeId);
       deleteTheme(ctx.db, ctx.userId, input.themeId);
-      return afterChange(ctx.userId);
+      return afterThemesEdited(ctx.db, ctx.userId);
     }),
 
   /**

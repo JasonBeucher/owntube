@@ -5,10 +5,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   describeThemeBuild,
   describeThemeChannels,
+  describeVideoSort,
 } from "@/components/themes/theme-labels";
 import {
   ConfirmSheet,
   MergeThemeSheet,
+  ThemeDescriptionSheet,
   ThemeNameSheet,
 } from "@/components/themes/theme-sheets";
 import { Badge } from "@/components/ui/badge";
@@ -43,6 +45,7 @@ type ThemeItem = {
 type OpenSheet =
   | { kind: "create" }
   | { kind: "rename"; theme: ThemeItem }
+  | { kind: "describe"; theme: ThemeItem }
   | { kind: "merge"; theme: ThemeItem }
   | { kind: "delete"; theme: ThemeItem }
   | { kind: "rebuild" };
@@ -61,7 +64,10 @@ function BuildPanel() {
   const refresh = useThemesRefresh();
   const status = trpc.themes.status.useQuery(undefined, {
     refetchInterval: (query) =>
-      query.state.data?.state === "running" ? BUILD_REFRESH_MS : false,
+      query.state.data?.state === "running" ||
+      query.state.data?.videoSort.running
+        ? BUILD_REFRESH_MS
+        : false,
   });
   const running = status.data?.state === "running";
   const wasRunning = useRef(running);
@@ -91,7 +97,8 @@ function BuildPanel() {
       </div>
     );
   }
-  const build = describeThemeBuild(status.data);
+  const build =
+    describeThemeBuild(status.data) ?? describeVideoSort(status.data.videoSort);
   const { classifiedCount, subscriptionCount } = status.data;
   return (
     <div className="gutter">
@@ -104,7 +111,7 @@ function BuildPanel() {
           <p className="mt-0.5 text-sm text-muted">
             {status.data.state === "idle" && status.data.lastError
               ? `The last build stopped: ${status.data.lastError}`
-              : "Your local AI reads each channel's latest titles and description. Channels you place by hand stay where you put them."}
+              : "Your local AI reads each channel's latest titles and description, then sorts every new video into a theme on its own. Channels you place by hand stay where you put them."}
           </p>
         </div>
         <RebuildButton disabled={running} onDone={refresh} />
@@ -222,6 +229,9 @@ function ThemeRow({
         <MenuItem onSelect={() => onOpen({ kind: "rename", theme })}>
           Rename…
         </MenuItem>
+        <MenuItem onSelect={() => onOpen({ kind: "describe", theme })}>
+          Edit description…
+        </MenuItem>
         <MenuItem onSelect={() => onOpen({ kind: "merge", theme })}>
           Merge into…
         </MenuItem>
@@ -253,6 +263,7 @@ function ThemeSheets({
   };
   const create = trpc.themes.create.useMutation({ onSuccess: done });
   const rename = trpc.themes.rename.useMutation({ onSuccess: done });
+  const describe = trpc.themes.describe.useMutation({ onSuccess: done });
   const merge = trpc.themes.merge.useMutation({
     onSuccess: done,
     onError: (error) => toast(error.message),
@@ -285,6 +296,20 @@ function ThemeSheets({
         pending={rename.isPending}
         error={rename.error ? errorMessage(rename.error) : null}
         onSubmit={(name) => rename.mutate({ themeId: theme.id, name })}
+        onClose={onClose}
+      />
+    );
+  }
+  if (sheet.kind === "describe") {
+    return (
+      <ThemeDescriptionSheet
+        themeName={theme.name}
+        initialDescription={theme.description}
+        pending={describe.isPending}
+        error={describe.error ? errorMessage(describe.error) : null}
+        onSubmit={(description) =>
+          describe.mutate({ themeId: theme.id, description })
+        }
         onClose={onClose}
       />
     );

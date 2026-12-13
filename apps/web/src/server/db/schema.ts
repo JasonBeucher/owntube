@@ -277,6 +277,39 @@ export const channelThemes = sqliteTable(
   ],
 );
 
+/**
+ * Theme of each video the home page may show, from the subscriptions, the
+ * recommendations or the Discover searches: a channel can have videos in
+ * several themes. A null `classifiedAt` is a video still waiting for the LLM;
+ * a null `themeId` once classified is the "Other" group.
+ */
+export const videoThemes = sqliteTable(
+  "video_themes",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    videoId: text("video_id").notNull(),
+    channelId: text("channel_id"),
+    /** The video as a source last served it (`UnifiedVideo`), for the rows. */
+    videoJson: text("video_json").notNull(),
+    publishedAt: integer("published_at"),
+    /** Last time a source served it; long-unseen videos are pruned. */
+    seenAt: integer("seen_at").notNull(),
+    themeId: integer("theme_id").references(() => themes.id, {
+      onDelete: "set null",
+    }),
+    classifiedAt: integer("classified_at"),
+    /** Signature of the themes the LLM saw: a change sorts the video again. */
+    themesVersion: text("themes_version"),
+  },
+  (t) => [
+    uniqueIndex("video_themes_user_video_uidx").on(t.userId, t.videoId),
+    index("video_themes_user_theme_idx").on(t.userId, t.themeId),
+  ],
+);
+
 export const videoCache = sqliteTable(
   "video_cache",
   {

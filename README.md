@@ -7,7 +7,7 @@ It's a solo side-project. Code is meant to stay maintainable by one person, so t
 ## Features
 
 - Streaming-style home: hero, Continue watching, recommendations with their reason, a row per theme of your channels, Shorts and trending rows
-- Optional local AI (any OpenAI-compatible endpoint): it sorts the channels you follow into themes, one home row each, and picks a Discover row of nearby topics from channels you don't know yet. Themes can be renamed, merged, reordered and hidden, and channels moved by hand. Without it, Home shows the latest uploads from your channels
+- Optional local AI (any OpenAI-compatible endpoint): it sorts the channels you follow into themes, one home row each, then each new video on its own (a channel's game streams and produced videos can land in different rows), mixing in a few recommended videos from channels you don't follow. It also picks a Discover row of nearby topics from channels you don't know yet. Themes can be renamed, described in your own words (the AI sorts by that description), merged, reordered and hidden, and channels moved by hand. Without it, Home shows the latest uploads from your channels
 - Personal recommendation feed (TF-IDF + MMR diversification, no collaborative filtering)
 - Watch page with its own player: HLS, progressive and split audio/video sources, live streams, chapters, storyboard previews, captions, SponsorBlock, end screen with autoplay
 - A mini player that keeps playing across pages, muted hover previews on cards, a vertical Shorts feed

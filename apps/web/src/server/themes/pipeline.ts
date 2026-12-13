@@ -130,7 +130,7 @@ export function toPromptThemes(
 }
 
 /** Retries once when the answer is not the expected JSON. */
-async function askLlm<T>(
+export async function askLlm<T>(
   messages: LlmMessage[],
   schema: z.ZodType<T>,
   options: ChatJsonOptions,

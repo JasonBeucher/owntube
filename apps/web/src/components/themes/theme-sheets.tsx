@@ -3,11 +3,13 @@
 import { type FormEvent, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, FormAlert } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { fieldControlClass, Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Sheet } from "@/components/ui/sheet";
+import { cn } from "@/lib/utils";
 
 const NAME_MAX_LENGTH = 40;
+const DESCRIPTION_MAX_LENGTH = 200;
 
 /** Name field for a new theme or a rename. */
 export function ThemeNameSheet({
@@ -60,6 +62,67 @@ export function ThemeNameSheet({
             disabled={!trimmed || pending}
           >
             {submitLabel}
+          </Button>
+        </div>
+      </form>
+    </Sheet>
+  );
+}
+
+/**
+ * What belongs in a theme, in the user's words. The local AI reads it to sort
+ * each video, so it may say what stays out too.
+ */
+export function ThemeDescriptionSheet({
+  themeName,
+  initialDescription,
+  pending,
+  error,
+  onSubmit,
+  onClose,
+}: {
+  themeName: string;
+  initialDescription: string;
+  pending: boolean;
+  error: string | null;
+  onSubmit: (description: string) => void;
+  onClose: () => void;
+}) {
+  const [description, setDescription] = useState(initialDescription);
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    onSubmit(description.trim());
+  }
+
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title={`What goes in ${themeName}`}
+      description="Your local AI reads this to sort each new video. Say what belongs here, and what doesn't."
+    >
+      <form onSubmit={submit} className="flex flex-col gap-4">
+        <Field label="Description">
+          {(control) => (
+            <textarea
+              {...control}
+              value={description}
+              maxLength={DESCRIPTION_MAX_LENGTH}
+              rows={3}
+              placeholder="Produced videos by French creators: challenges, trips, big formats. No gaming or streams."
+              onChange={(event) => setDescription(event.currentTarget.value)}
+              className={cn(fieldControlClass, "h-auto resize-y py-2.5")}
+            />
+          )}
+        </Field>
+        {error ? <FormAlert>{error}</FormAlert> : null}
+        <div className="flex justify-end gap-3">
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" variant="primary" disabled={pending}>
+            Save
           </Button>
         </div>
       </form>

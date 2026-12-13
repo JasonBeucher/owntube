@@ -19,12 +19,18 @@ import {
 import {
   type ChannelThemeRow,
   channelWatchWeights,
+  dislikedVideoIds,
   listSubscribedChannels,
   listUserThemes,
   nowUnix,
   readChannelThemes,
   type ThemeRow,
 } from "@/server/themes/store";
+import {
+  rememberThemeVideos,
+  sortedVideoThemes,
+  videosSortedInto,
+} from "@/server/themes/video-themes";
 
 /**
  * Latest videos of the channels of a theme. The subscriptions feed merges
@@ -46,12 +52,14 @@ const rssCache = new Map<
 export async function latestLongVideos(
   db: AppDb,
   channelId: string,
+  options: { maxPageAgeSec?: number } = {},
 ): Promise<UnifiedVideo[]> {
   const cached = readCachedChannelFirstPage(db, channelId);
   if (
     cached &&
     cached.page.videos.length > 0 &&
-    nowUnix() - cached.fetchedAt <= CACHED_PAGE_MAX_AGE_SEC
+    nowUnix() - cached.fetchedAt <=
+      (options.maxPageAgeSec ?? CACHED_PAGE_MAX_AGE_SEC)
   ) {
     return cached.page.videos;
   }
@@ -123,6 +131,49 @@ export function mergeThemeRow(
     .map((entry) => entry.video);
 }
 
+/** At most this share of a row goes to videos of channels the user doesn't follow. */
+const SUGGESTION_SHARE = 0.25;
+/** In a weighted row, a suggestion takes every n-th place. */
+const SUGGESTION_EVERY = 4;
+
+/**
+ * Places the suggestions among the user's own videos: by date in a "newest"
+ * row, every fourth place in a weighted one (their channels have no watch
+ * weight, so a score would always put them last).
+ */
+export function mixSuggestions(
+  own: readonly UnifiedVideo[],
+  suggestions: readonly UnifiedVideo[],
+  limit: number,
+  order: ThemeRowOrder,
+): UnifiedVideo[] {
+  if (order === "newest") {
+    return [...own, ...suggestions]
+      .sort((a, b) => (b.publishedAt ?? 0) - (a.publishedAt ?? 0))
+      .slice(0, limit);
+  }
+  const out: UnifiedVideo[] = [];
+  let ownIndex = 0;
+  let suggestionIndex = 0;
+  while (out.length < limit) {
+    const suggestionTurn = (out.length + 1) % SUGGESTION_EVERY === 0;
+    const next =
+      (suggestionTurn ? suggestions[suggestionIndex] : own[ownIndex]) ??
+      own[ownIndex] ??
+      suggestions[suggestionIndex];
+    if (!next) break;
+    if (next === own[ownIndex]) ownIndex++;
+    else suggestionIndex++;
+    out.push(next);
+  }
+  return out;
+}
+
+function withoutReason(video: UnifiedVideo): UnifiedVideo {
+  const { recommendationReason: _reason, ...rest } = video;
+  return rest;
+}
+
 /** Channels of a theme, primary ones first, each group by watch weight. */
 function channelsOfTheme(
   themeId: number,
@@ -157,6 +208,13 @@ type RowShape = {
   order: ThemeRowOrder;
 };
 
+/**
+ * Rows of themes. Each video goes where the LLM sorted it: the latest videos
+ * of the theme's channels stay unless sorted elsewhere (an unsorted one
+ * follows its channel), and videos sorted into the theme from other channels
+ * join: the user's other subscriptions as their own, the rest (recommended
+ * or discovered) as suggestions, a quarter of the row at most.
+ */
 async function buildRows(
   db: AppDb,
   userId: number,
@@ -174,36 +232,118 @@ async function buildRows(
     FETCH_CONCURRENCY,
     (id) => latestLongVideos(db, id),
   );
-  const hideRestricted = getUserSettings(db, userId).hideRestrictedVideos;
+  const settings = getUserSettings(db, userId);
+  const visible = (videos: readonly UnifiedVideo[]) =>
+    settings.hideRestrictedVideos
+      ? stripRestrictedListVideos([...videos])
+      : [...videos];
   const videosByChannel = new Map(
-    channelIds.map((id, index) => {
-      const videos = fetched[index] ?? [];
-      return [id, hideRestricted ? stripRestrictedListVideos(videos) : videos];
-    }),
+    channelIds.map((id, index) => [id, visible(fetched[index] ?? [])]),
   );
-  const watched = watchedVideoIds(
+  const fetchedVideos = [...videosByChannel.values()].flat();
+  rememberThemeVideos(db, userId, fetchedVideos);
+
+  const sortedTheme = sortedVideoThemes(
     db,
     userId,
-    [...videosByChannel.values()].flat().map((video) => video.videoId),
+    fetchedVideos.map((video) => video.videoId),
   );
+  // The background scan notes videos before the restricted ones are hidden.
+  const sortedEntries = videosSortedInto(
+    db,
+    userId,
+    themesToShow.map((theme) => theme.id),
+  );
+  const shownIds = new Set(
+    visible(sortedEntries.map((entry) => entry.video)).map(
+      (video) => video.videoId,
+    ),
+  );
+  const sortedInto = sortedEntries.filter((entry) =>
+    shownIds.has(entry.video.videoId),
+  );
+  const subscribed = new Set(
+    listSubscribedChannels(db, userId).map((channel) => channel.channelId),
+  );
+  const blocked = new Set(settings.blockedRecommendationChannels);
+  const candidateIds = [
+    ...fetchedVideos.map((video) => video.videoId),
+    ...sortedInto.map((entry) => entry.video.videoId),
+  ];
+  const excluded = new Set([
+    ...watchedVideoIds(db, userId, candidateIds),
+    ...dislikedVideoIds(db, userId, candidateIds),
+  ]);
   const nowSec = nowUnix();
+
   return themesToShow
-    .map((theme, index) => ({
-      theme: { id: theme.id, name: theme.name },
-      videos: mergeThemeRow(
-        (channelLists[index] ?? []).map((id) => ({
-          weight: weights.get(id) ?? 0,
-          videos: videosByChannel.get(id) ?? [],
+    .map((theme, index) => {
+      const ownByChannel = new Map<string, UnifiedVideo[]>();
+      for (const channelId of channelLists[index] ?? []) {
+        ownByChannel.set(
+          channelId,
+          // A video not sorted yet follows its channel, into its main and
+          // second themes alike.
+          (videosByChannel.get(channelId) ?? []).filter((video) => {
+            const sorted = sortedTheme.get(video.videoId);
+            return sorted === undefined || sorted === theme.id;
+          }),
+        );
+      }
+      const suggestionsByChannel = new Map<string, UnifiedVideo[]>();
+      for (const entry of sortedInto) {
+        if (entry.themeId !== theme.id) continue;
+        const channelId = entry.video.channelId ?? "";
+        if (subscribed.has(channelId)) {
+          const list = ownByChannel.get(channelId) ?? [];
+          if (!list.some((video) => video.videoId === entry.video.videoId)) {
+            list.push(withoutReason(entry.video));
+          }
+          ownByChannel.set(channelId, list);
+        } else if (!blocked.has(channelId)) {
+          const list = suggestionsByChannel.get(channelId) ?? [];
+          list.push({
+            ...entry.video,
+            recommendationReason: entry.video.recommendationReason ?? {
+              kind: "discovery",
+            },
+          });
+          suggestionsByChannel.set(channelId, list);
+        }
+      }
+      const newestFirst = (videos: UnifiedVideo[]) =>
+        videos.sort((a, b) => (b.publishedAt ?? 0) - (a.publishedAt ?? 0));
+      const own = mergeThemeRow(
+        [...ownByChannel].map(([channelId, videos]) => ({
+          weight: weights.get(channelId) ?? 0,
+          videos: newestFirst(videos),
         })),
         {
           perChannel: shape.perChannel,
           limit: shape.limit,
-          exclude: watched,
+          exclude: excluded,
           order: shape.order,
           nowSec,
         },
-      ),
-    }))
+      );
+      const suggestions = mergeThemeRow(
+        [...suggestionsByChannel.values()].map((videos) => ({
+          weight: 0,
+          videos: newestFirst(videos),
+        })),
+        {
+          perChannel: 1,
+          limit: Math.floor(shape.limit * SUGGESTION_SHARE),
+          exclude: new Set([...excluded, ...own.map((video) => video.videoId)]),
+          order: "newest",
+          nowSec,
+        },
+      );
+      return {
+        theme: { id: theme.id, name: theme.name },
+        videos: mixSuggestions(own, suggestions, shape.limit, shape.order),
+      };
+    })
     .filter((row) => row.videos.length > 0);
 }
 

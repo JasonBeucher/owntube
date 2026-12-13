@@ -4,6 +4,10 @@ import { LlmUnavailableError } from "@/server/errors/llm-unavailable";
 import { isLlmEnabled } from "@/server/llm/client";
 import { runThemePass, type ThemePassPhase } from "@/server/themes/pipeline";
 import { clearThemeRowsCache } from "@/server/themes/rows-cache";
+import {
+  runVideoSort,
+  type VideoSortProgress,
+} from "@/server/themes/video-sort";
 
 /**
  * Runs theme passes in the background of the web process, like the Takeout
@@ -83,6 +87,7 @@ export function scheduleThemePass(
   runningUsers.add(userId);
   updateStatus(userId, { state: "running", phase: null, done: 0, total: 0 });
   const startedAt = Date.now();
+  let themesChanged = false;
   queue = queue.then(async () => {
     try {
       const skipped = skippedChannels.get(userId) ?? new Set<string>();
@@ -100,6 +105,7 @@ export function scheduleThemePass(
         result.classified + result.reclassified + result.themesAdded > 0;
       if (changed) clearThemeRowsCache(userId);
       else resumeAfter.set(userId, Date.now() + IDLE_COOLDOWN_MS);
+      themesChanged = result.themesAdded > 0;
       updateStatus(userId, {
         state: "idle",
         phase: null,
@@ -133,6 +139,82 @@ export function scheduleThemePass(
     } finally {
       runningUsers.delete(userId);
     }
+    // New themes change what the videos may be sorted into.
+    if (themesChanged) scheduleVideoSort(db, userId, { force: true });
+  });
+  return true;
+}
+
+/** After a run that left nothing to sort, home visits wait this long. */
+const VIDEO_SORT_IDLE_MS = 10 * 60_000;
+
+const videoSortRunning = new Set<number>();
+const videoSortResumeAfter = new Map<number, number>();
+const videoSortProgress = new Map<number, VideoSortProgress>();
+
+export function getVideoSortStatus(userId: number): {
+  running: boolean;
+  done: number;
+  total: number;
+} {
+  const progress = videoSortProgress.get(userId);
+  return {
+    running: videoSortRunning.has(userId),
+    done: progress?.done ?? 0,
+    total: progress?.total ?? 0,
+  };
+}
+
+/**
+ * Queues a run of the video sorting, behind any theme pass (one LLM request
+ * at a time). Skipped while one runs, and for a while after a run found
+ * nothing to sort or the LLM was down, unless `force` (themes edited).
+ */
+export function scheduleVideoSort(
+  db: AppDb,
+  userId: number,
+  options: { force?: boolean } = {},
+): boolean {
+  if (!isLlmEnabled() || videoSortRunning.has(userId)) return false;
+  if (!options.force && (videoSortResumeAfter.get(userId) ?? 0) > Date.now()) {
+    return false;
+  }
+  videoSortResumeAfter.delete(userId);
+  videoSortRunning.add(userId);
+  const startedAt = Date.now();
+  let more = false;
+  queue = queue.then(async () => {
+    try {
+      const result = await runVideoSort(db, userId, {
+        onProgress: (progress) => videoSortProgress.set(userId, progress),
+      });
+      if (result.sorted > 0) clearThemeRowsCache(userId);
+      more = result.sorted > 0 && result.remaining > 0;
+      if (!more) {
+        videoSortResumeAfter.set(userId, Date.now() + VIDEO_SORT_IDLE_MS);
+      }
+      logger.info("themes.videos_sorted", {
+        userId,
+        durationMs: Date.now() - startedAt,
+        ...result,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      const outage = error instanceof LlmUnavailableError;
+      videoSortResumeAfter.set(
+        userId,
+        Date.now() + (outage ? OUTAGE_COOLDOWN_MS : VIDEO_SORT_IDLE_MS),
+      );
+      if (outage) {
+        logger.warn("themes.videos_paused", { userId, error: message });
+      } else {
+        logger.error("themes.videos_failed", { userId, error: message });
+      }
+    } finally {
+      videoSortRunning.delete(userId);
+      videoSortProgress.delete(userId);
+    }
+    if (more) scheduleVideoSort(db, userId, { force: true });
   });
   return true;
 }

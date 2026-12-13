@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   describeThemeBuild,
   describeThemeChannels,
+  describeVideoSort,
 } from "@/components/themes/theme-labels";
 
 describe("describeThemeBuild", () => {
@@ -34,6 +35,21 @@ describe("describeThemeBuild", () => {
     expect(
       describeThemeBuild({ state: "paused", phase: null, done: 0, total: 0 }),
     ).toContain("didn't answer");
+  });
+});
+
+describe("describeVideoSort", () => {
+  it("says nothing when idle", () => {
+    expect(describeVideoSort({ running: false, done: 0, total: 0 })).toBeNull();
+  });
+
+  it("shows the progress once the count is known", () => {
+    expect(describeVideoSort({ running: true, done: 0, total: 0 })).toBe(
+      "Sorting new videos…",
+    );
+    expect(describeVideoSort({ running: true, done: 60, total: 412 })).toBe(
+      "Sorting new videos: 60 of 412",
+    );
   });
 });
 

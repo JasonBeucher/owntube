@@ -3,7 +3,7 @@ import { slugifyThemeName, uniqueThemeSlug } from "@/lib/home-theme-slug";
 import { OTHER_THEME_ID } from "@/server/themes/prompts";
 
 export const THEME_NAME_MAX_LENGTH = 40;
-const DESCRIPTION_MAX_LENGTH = 200;
+export const THEME_DESCRIPTION_MAX_LENGTH = 200;
 const EXAMPLES_MAX = 12;
 
 /** Names the LLM may still propose although the prompt forbids them. */
@@ -81,7 +81,7 @@ export function normalizeThemeProposals(
       name,
       description: (proposal.description ?? "")
         .trim()
-        .slice(0, DESCRIPTION_MAX_LENGTH),
+        .slice(0, THEME_DESCRIPTION_MAX_LENGTH),
       examples: [
         ...new Set(
           (proposal.examples ?? [])
@@ -139,4 +139,22 @@ export function normalizeClassification(
       themeSlug !== null && secondary !== themeSlug ? secondary : null,
     confidence: readConfidence(record.confidence),
   };
+}
+
+/**
+ * Reads one video of a video classification answer: the theme's slug, or null
+ * for "Other" (an unknown theme included). Undefined when the answer has no
+ * entry for the video, which is then sorted again later.
+ */
+export function normalizeVideoTheme(
+  entry: unknown,
+  validSlugs: ReadonlySet<string>,
+): string | null | undefined {
+  // Some models wrap the id like a channel answer: {"theme": "id"}.
+  const value =
+    typeof entry === "object" && entry !== null
+      ? (entry as Record<string, unknown>).theme
+      : entry;
+  if (typeof value !== "string" || !value.trim()) return undefined;
+  return readSlug(value, validSlugs);
 }

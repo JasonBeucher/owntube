@@ -4,11 +4,15 @@ import { LlmUnavailableError } from "@/server/errors/llm-unavailable";
 import { runThemePass } from "@/server/themes/pipeline";
 import {
   getThemePassStatus,
+  getVideoSortStatus,
   isThemePassRunning,
   scheduleThemePass,
+  scheduleVideoSort,
 } from "@/server/themes/scheduler";
+import { runVideoSort } from "@/server/themes/video-sort";
 
 vi.mock("@/server/themes/pipeline", () => ({ runThemePass: vi.fn() }));
+vi.mock("@/server/themes/video-sort", () => ({ runVideoSort: vi.fn() }));
 
 const db = {} as AppDb;
 const NOTHING_DONE = {
@@ -18,8 +22,16 @@ const NOTHING_DONE = {
   skippedChannelIds: [],
 };
 
+const NOTHING_SORTED = { sorted: 0, remaining: 0, skipped: 0 };
+
 async function settled(userId: number) {
   await vi.waitFor(() => expect(isThemePassRunning(userId)).toBe(false));
+}
+
+async function sortSettled(userId: number) {
+  await vi.waitFor(() =>
+    expect(getVideoSortStatus(userId).running).toBe(false),
+  );
 }
 
 describe("scheduleThemePass", () => {
@@ -31,6 +43,7 @@ describe("scheduleThemePass", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.mocked(runThemePass).mockReset();
+    vi.mocked(runVideoSort).mockReset();
   });
 
   it("does nothing without a configured LLM", () => {
@@ -81,5 +94,59 @@ describe("scheduleThemePass", () => {
       lastError: "connection refused",
     });
     expect(scheduleThemePass(db, 104)).toBe(false);
+  });
+});
+
+describe("scheduleVideoSort", () => {
+  beforeEach(() => {
+    vi.stubEnv("LLM_BASE_URL", "http://llm:8080/v1");
+    vi.stubEnv("LLM_MODEL", "qwen");
+    vi.mocked(runVideoSort).mockResolvedValue(NOTHING_SORTED);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.mocked(runThemePass).mockReset();
+    vi.mocked(runVideoSort).mockReset();
+  });
+
+  it("waits after a run with nothing to sort, unless the themes changed", async () => {
+    expect(scheduleVideoSort(db, 201)).toBe(true);
+    await sortSettled(201);
+    expect(scheduleVideoSort(db, 201)).toBe(false);
+    expect(scheduleVideoSort(db, 201, { force: true })).toBe(true);
+    await sortSettled(201);
+    expect(runVideoSort).toHaveBeenCalledTimes(2);
+  });
+
+  it("runs again on its own while videos are left", async () => {
+    vi.mocked(runVideoSort)
+      .mockResolvedValueOnce({ sorted: 600, remaining: 40, skipped: 0 })
+      .mockResolvedValueOnce({ sorted: 40, remaining: 0, skipped: 0 });
+    scheduleVideoSort(db, 202);
+    await vi.waitFor(() => expect(runVideoSort).toHaveBeenCalledTimes(2));
+    await sortSettled(202);
+    expect(scheduleVideoSort(db, 202)).toBe(false);
+  });
+
+  it("pauses after an outage", async () => {
+    vi.mocked(runVideoSort).mockRejectedValueOnce(
+      new LlmUnavailableError("connection refused"),
+    );
+    scheduleVideoSort(db, 203);
+    await sortSettled(203);
+    expect(scheduleVideoSort(db, 203)).toBe(false);
+  });
+
+  it("follows a theme pass that added themes", async () => {
+    vi.mocked(runThemePass).mockResolvedValue({
+      ...NOTHING_DONE,
+      themesAdded: 3,
+    });
+    scheduleThemePass(db, 204);
+    await settled(204);
+    await vi.waitFor(() =>
+      expect(runVideoSort).toHaveBeenCalledWith(db, 204, expect.anything()),
+    );
   });
 });

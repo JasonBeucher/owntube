@@ -30,6 +30,18 @@ export function describeThemeBuild(status: {
     : `${label}…`;
 }
 
+/** Progress of the background sorting of new videos into themes. */
+export function describeVideoSort(status: {
+  running: boolean;
+  done: number;
+  total: number;
+}): string | null {
+  if (!status.running) return null;
+  return status.total > 0
+    ? `Sorting new videos: ${Math.min(status.done, status.total)} of ${status.total}`
+    : "Sorting new videos…";
+}
+
 /** "12 channels", plus the ones that have it as their second theme. */
 export function describeThemeChannels(
   channelCount: number,

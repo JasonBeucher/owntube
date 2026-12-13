@@ -6,6 +6,7 @@ import {
   interactions,
   subscriptions,
   themes,
+  videoThemes,
   watchHistory,
 } from "@/server/db/schema";
 import {
@@ -271,7 +272,9 @@ export function touchThemes(
   db: AppDb,
   userId: number,
   themeIds: readonly number[],
-  values: Partial<Pick<ThemeRow, "name" | "hiddenOnHome" | "position">> = {},
+  values: Partial<
+    Pick<ThemeRow, "name" | "description" | "hiddenOnHome" | "position">
+  > = {},
 ): void {
   if (themeIds.length === 0) return;
   db.update(themes)
@@ -333,6 +336,12 @@ export function mergeThemes(
           eq(channelThemes.themeId, intoId),
           eq(channelThemes.secondaryThemeId, intoId),
         ),
+      )
+      .run();
+    tx.update(videoThemes)
+      .set({ themeId: intoId })
+      .where(
+        and(eq(videoThemes.userId, userId), eq(videoThemes.themeId, fromId)),
       )
       .run();
     tx.update(themes)

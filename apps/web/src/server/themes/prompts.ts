@@ -140,6 +140,57 @@ export function buildClassificationMessages(
   ];
 }
 
+export type VideoForPrompt = {
+  channel: string;
+  title: string;
+  durationSeconds: number | null;
+  live: boolean;
+};
+
+/** Key of the n-th video (0-based) in a video classification request. */
+export function videoClassificationKey(index: number): string {
+  return `v${index + 1}`;
+}
+
+function videoLine(video: VideoForPrompt, index: number): string {
+  const length = video.live
+    ? "en direct"
+    : video.durationSeconds !== null
+      ? `${Math.max(1, Math.round(video.durationSeconds / 60))} min`
+      : "durée inconnue";
+  return `${videoClassificationKey(index)} — ${video.channel} : ${video.title.slice(0, 120)} (${length})`;
+}
+
+/**
+ * Sorts videos, not channels: one channel can post a produced video and a
+ * game stream. The themes come without their example channels, which made
+ * the LLM copy the channel's theme instead of reading the video.
+ */
+export function buildVideoClassificationMessages(
+  themes: readonly ThemeForPrompt[],
+  videos: readonly VideoForPrompt[],
+): LlmMessage[] {
+  return [
+    {
+      role: "system",
+      content: [
+        "Tu ranges des vidéos YouTube dans les rangées de la page d'accueil d'un lecteur YouTube personnel. Thèmes possibles (id : nom — description) :",
+        describeThemesForPrompt(
+          themes.map((theme) => ({ ...theme, examples: [] })),
+        ),
+        "",
+        "Pour chaque vidéo, donne l'id du thème qui correspond à cette vidéo-là, d'après son titre, sa durée et sa chaîne : une même chaîne peut avoir des vidéos dans des thèmes différents.",
+        "Respecte la description d'un thème, y compris ce qu'elle exclut.",
+        "Range d'après le genre de la vidéo plutôt que d'après son sujet du moment : le défi, le concept, la sortie entre amis ou l'histoire racontée par un youtubeur va avec les vidéos du même genre, même s'il y est question de nourriture, d'un voyage ou d'un lieu ; un thème de sujet (cuisine, voyage, automobile…) reçoit les vidéos faites pour ce sujet : recettes, guides, essais, récits. Une partie de jeu vidéo va dans un thème de jeu vidéo.",
+        "Un live ou une rediffusion de live (plus de deux heures, « live », « VOD », « rediff ») est un stream : il ne va jamais dans un thème dont la description exclut les streams ; range-le d'après ce qu'on y fait (une partie de jeu va dans un thème de jeu vidéo).",
+        `Si aucun thème ne convient, réponds « ${OTHER_THEME_ID} ».`,
+        'Réponds uniquement en JSON, une entrée par vidéo : {"v1":"id","v2":…}',
+      ].join("\n"),
+    },
+    { role: "user", content: videos.map(videoLine).join("\n") },
+  ];
+}
+
 export function buildMissingThemesMessages(
   themes: readonly ThemeForPrompt[],
   channels: readonly ChannelForPrompt[],

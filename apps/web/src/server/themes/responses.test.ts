@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   normalizeClassification,
   normalizeThemeProposals,
+  normalizeVideoTheme,
 } from "@/server/themes/responses";
 
 describe("normalizeThemeProposals", () => {
@@ -106,5 +107,28 @@ describe("normalizeClassification", () => {
   it("returns null without an entry", () => {
     expect(normalizeClassification(undefined, slugs)).toBeNull();
     expect(normalizeClassification("high-tech", slugs)).toBeNull();
+  });
+});
+
+describe("normalizeVideoTheme", () => {
+  const slugs = new Set(["divertissement", "jeux-video"]);
+
+  it("reads a theme id, whatever its case or accents", () => {
+    expect(normalizeVideoTheme("Jeux vidéo", slugs)).toBe("jeux-video");
+    expect(normalizeVideoTheme("divertissement", slugs)).toBe("divertissement");
+  });
+
+  it("sends an unknown theme to Other and a missing answer back to the queue", () => {
+    expect(normalizeVideoTheme("cuisine", slugs)).toBeNull();
+    expect(normalizeVideoTheme("other", slugs)).toBeNull();
+    expect(normalizeVideoTheme(undefined, slugs)).toBeUndefined();
+    expect(normalizeVideoTheme("  ", slugs)).toBeUndefined();
+    expect(normalizeVideoTheme({ note: "gaming" }, slugs)).toBeUndefined();
+  });
+
+  it("reads an id wrapped like a channel answer", () => {
+    expect(normalizeVideoTheme({ theme: "jeux-video" }, slugs)).toBe(
+      "jeux-video",
+    );
   });
 });

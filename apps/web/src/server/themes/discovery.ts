@@ -39,6 +39,7 @@ import {
   nowUnix,
   readChannelThemes,
 } from "@/server/themes/store";
+import { rememberThemeVideos } from "@/server/themes/video-themes";
 
 /**
  * The Discover row. The searches come from the local LLM once a day, in the
@@ -52,6 +53,8 @@ const PROMPT_KNOWN_CHANNELS = 60;
 const MIN_THEMES = 3;
 const RESULTS_PER_SEARCH = 20;
 const SEARCH_CONCURRENCY = 3;
+/** Discovery videos handed to the video sorting, for the theme rows. */
+const SORTED_DISCOVERY_VIDEOS = 60;
 const ROWS_CACHE_NAME = "discovery";
 
 const cachedSearchesSchema = z.object({
@@ -226,7 +229,14 @@ export async function buildDiscoveryRow(
     ...watchedVideoIds(db, userId, foundIds),
     ...dislikedVideoIds(db, userId, foundIds),
   ]);
-  const videos = pickDiscoveryVideos(visible, { channelIds, videoIds }, limit);
+  // The pick goes round the searches, so its head is the row's own pick.
+  const picked = pickDiscoveryVideos(
+    visible,
+    { channelIds, videoIds },
+    Math.max(limit, SORTED_DISCOVERY_VIDEOS),
+  );
+  rememberThemeVideos(db, userId, picked);
+  const videos = picked.slice(0, limit);
   writeThemeRowsCache(userId, ROWS_CACHE_NAME, videos);
   return videos;
 }

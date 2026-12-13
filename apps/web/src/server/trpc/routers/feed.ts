@@ -30,6 +30,7 @@ import {
   getUserSettings,
   normalizeTrendingRegionStored,
 } from "@/server/settings/profile";
+import { rememberThemeVideos } from "@/server/themes/video-themes";
 import { publicProcedure, router } from "@/server/trpc/init";
 
 const homeInputSchema = z
@@ -294,6 +295,8 @@ export const feedRouter = router({
               settings.hideRestrictedVideos,
             ),
           ]);
+        // Recommended videos are sorted into themes too, for the theme rows.
+        rememberThemeVideos(ctx.db, ctx.userId, personalized);
         const stream = mergePersonalizedWithTrendingTail(
           settings.hideRestrictedVideos
             ? stripRestrictedListVideos(personalized)
