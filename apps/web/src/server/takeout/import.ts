@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { TakeoutWatch } from "@/lib/takeout-history";
 import type {
   TakeoutPlaylist,
@@ -87,10 +87,48 @@ function watchKey(videoId: string, startedAt: number): string {
   return `${videoId}:${startedAt}`;
 }
 
+/** Furthest a time zone sits from UTC. */
+const MAX_ZONE_OFFSET_SEC = 14 * 3600;
+/** Time zones differ from UTC by whole quarter hours. */
+const ZONE_STEP_SEC = 15 * 60;
 /**
- * Adds the watches not stored yet. A watch already there (same video, same
- * second, or the second an earlier import stored it at) gets the title,
- * channel and corrected time the export now provides.
+ * Watches needed at the same gap before it counts as an earlier import's
+ * offset: a rewatch falls on a whole quarter hour by chance once in 900.
+ */
+const MIN_OFFSET_MATCHES = 3;
+
+/**
+ * Gaps, most common first, between this export's times and the untitled rows
+ * an earlier import left for the same videos. That import stored the time
+ * shown in its own export as if it were UTC, and an export shows every time
+ * in the zone in effect when it was made: a summer export is two hours off
+ * all year in Paris, a winter one an hour off.
+ */
+function earlierImportOffsets(
+  watches: readonly TakeoutWatch[],
+  untitledByVideo: ReadonlyMap<string, readonly StoredWatch[]>,
+): number[] {
+  const counts = new Map<number, number>();
+  for (const watch of watches) {
+    for (const row of untitledByVideo.get(watch.videoId) ?? []) {
+      const gap = row.startedAt - watch.watchedAt;
+      if (gap === 0 || Math.abs(gap) > MAX_ZONE_OFFSET_SEC) continue;
+      if (gap % ZONE_STEP_SEC !== 0) continue;
+      counts.set(gap, (counts.get(gap) ?? 0) + 1);
+    }
+  }
+  return [...counts]
+    .filter(([, matches]) => matches >= MIN_OFFSET_MATCHES)
+    .sort((left, right) => right[1] - left[1])
+    .map(([gap]) => gap);
+}
+
+/**
+ * Adds the watches not stored yet. A watch already there gets the title,
+ * channel and corrected time the export now provides: same video at the same
+ * second, or at the second an earlier import stored it (this export's local
+ * time, or a gap shared by many watches). An earlier import's copy of a
+ * watch that is also stored at the right time is removed.
  */
 function importHistory(
   tx: AppTransaction,
@@ -116,9 +154,15 @@ function importHistory(
     .from(watchHistory)
     .where(eq(watchHistory.userId, userId))
     .all();
+  const untitledByVideo = new Map<string, StoredWatch[]>();
   for (const { videoId, ...row } of rows) {
     stored.set(watchKey(videoId, row.startedAt), row);
+    if (row.videoTitle) continue;
+    const untitled = untitledByVideo.get(videoId) ?? [];
+    untitled.push(row);
+    untitledByVideo.set(videoId, untitled);
   }
+  const offsets = earlierImportOffsets(watches, untitledByVideo);
 
   const inserts: (typeof watchHistory.$inferInsert)[] = [];
   let updated = 0;
@@ -128,8 +172,19 @@ function importHistory(
       watch.legacyWatchedAt === undefined
         ? null
         : watchKey(watch.videoId, watch.legacyWatchedAt);
+    const offsetKeys = offsets.map((offset) =>
+      watchKey(watch.videoId, watch.watchedAt + offset),
+    );
+    const earlierCopies = offsetKeys.flatMap((offsetKey) => {
+      const row = stored.get(offsetKey);
+      return row && row !== "new" && !row.videoTitle
+        ? [{ key: offsetKey, row }]
+        : [];
+    });
     const existing =
-      stored.get(key) ?? (legacyKey ? stored.get(legacyKey) : undefined);
+      stored.get(key) ??
+      (legacyKey ? stored.get(legacyKey) : undefined) ??
+      earlierCopies[0]?.row;
 
     if (existing === "new") continue;
     if (!existing) {
@@ -162,12 +217,29 @@ function importHistory(
     if (existing.channelId === UNKNOWN_CHANNEL && watch.channelId) {
       patch.channelId = watch.channelId;
     }
+    const duplicates = earlierCopies.filter(
+      ({ row }) => row.id !== existing.id,
+    );
+    if (duplicates.length > 0) {
+      tx.delete(watchHistory)
+        .where(
+          inArray(
+            watchHistory.id,
+            duplicates.map(({ row }) => row.id),
+          ),
+        )
+        .run();
+      for (const duplicate of duplicates) stored.delete(duplicate.key);
+    }
     if (Object.keys(patch).length > 0) {
       tx.update(watchHistory)
         .set(patch)
         .where(eq(watchHistory.id, existing.id))
         .run();
-      updated += 1;
+    }
+    if (Object.keys(patch).length > 0 || duplicates.length > 0) updated += 1;
+    for (const { key: earlierKey, row } of earlierCopies) {
+      if (row.id === existing.id) stored.delete(earlierKey);
     }
     if (legacyKey) stored.delete(legacyKey);
     stored.set(key, "new");

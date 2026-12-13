@@ -1,4 +1,3 @@
-import { and, eq } from "drizzle-orm";
 import { stripRestrictedListVideos } from "@/lib/feed-exclude-restricted";
 import { logger } from "@/lib/logger";
 import {
@@ -6,7 +5,7 @@ import {
   pickNewestVideoPerChannel,
 } from "@/lib/published-sort-key";
 import type { AppDb } from "@/server/db/client";
-import { channelMeta, watchHistory } from "@/server/db/schema";
+import { channelMeta } from "@/server/db/schema";
 import {
   expandScoredPoolWithRelatedCandidates,
   HOME_RELATED_LIMITS,
@@ -49,6 +48,10 @@ import {
   termFrequencyVector,
 } from "@/server/recommendation/tfidf";
 import type { ScoredVideo } from "@/server/recommendation/types";
+import {
+  allWatchedVideoIds,
+  watchedVideoIds,
+} from "@/server/recommendation/watched-videos";
 import type { ProxySourceOverrides } from "@/server/services/proxy";
 import type { UnifiedVideo } from "@/server/services/proxy.types";
 import { getUserSettings } from "@/server/settings/profile";
@@ -268,13 +271,11 @@ function filterPersistedRecommendationVideos(
   userId: number,
   videos: UnifiedVideo[],
 ): UnifiedVideo[] {
-  const watchedRows = db
-    .select({ videoId: watchHistory.videoId })
-    .from(watchHistory)
-    .where(and(eq(watchHistory.userId, userId), eq(watchHistory.isDeleted, 0)))
-    .limit(10_000)
-    .all();
-  const excludedVideoIds = new Set(watchedRows.map((row) => row.videoId));
+  const excludedVideoIds = watchedVideoIds(
+    db,
+    userId,
+    videos.map((video) => video.videoId),
+  );
   const signals = collectUserSignals(db, userId, { excludeShorts: true });
   for (const videoId of signals.dislikedVideoIds) {
     excludedVideoIds.add(videoId);
@@ -427,15 +428,7 @@ async function ensureRecommendationPool(
   }
 
   const task = (async (): Promise<RecommendationPoolCacheEntry> => {
-    const watchedRows = db
-      .select({ videoId: watchHistory.videoId })
-      .from(watchHistory)
-      .where(
-        and(eq(watchHistory.userId, userId), eq(watchHistory.isDeleted, 0)),
-      )
-      .limit(10_000)
-      .all();
-    const watchedEver = new Set(watchedRows.map((r) => r.videoId));
+    const watchedEver = allWatchedVideoIds(db, userId);
 
     const signals = collectUserSignals(db, userId, { excludeShorts: true });
     for (const id of signals.dislikedVideoIds) {

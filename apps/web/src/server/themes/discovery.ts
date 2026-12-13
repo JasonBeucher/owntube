@@ -6,6 +6,7 @@ import { mapWithConcurrency } from "@/lib/map-with-concurrency";
 import type { AppDb } from "@/server/db/client";
 import { videoCache } from "@/server/db/schema";
 import { chatJson, isLlmEnabled } from "@/server/llm/client";
+import { watchedVideoIds } from "@/server/recommendation/watched-videos";
 import { searchVideos } from "@/server/services/proxy";
 import type { UnifiedVideo } from "@/server/services/proxy.types";
 import {
@@ -37,7 +38,6 @@ import {
   listUserThemes,
   nowUnix,
   readChannelThemes,
-  watchedVideoIds,
 } from "@/server/themes/store";
 
 /**

@@ -1,9 +1,7 @@
 import { TRPCError } from "@trpc/server";
-import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { stripRestrictedListVideos } from "@/lib/feed-exclude-restricted";
 import { logger } from "@/lib/logger";
-import { watchHistory } from "@/server/db/schema";
 import { RateLimitExceededError } from "@/server/errors/rate-limit-exceeded";
 import { UpstreamUnavailableError } from "@/server/errors/upstream-unavailable";
 import { getPersonalizedFeedVideos } from "@/server/recommendation/engine";
@@ -21,6 +19,7 @@ import {
   buildTfidfModel,
   type TfidfModel,
 } from "@/server/recommendation/tfidf";
+import { watchedVideoIds } from "@/server/recommendation/watched-videos";
 import { fetchTrendingVideos } from "@/server/services/proxy";
 import {
   trendingVideoCategorySchema,
@@ -126,15 +125,11 @@ async function buildTrendingTailPoolUncached(
     ? stripRestrictedListVideos(withoutLive)
     : withoutLive;
   if (userId) {
-    const seenRows = db
-      .select({ videoId: watchHistory.videoId })
-      .from(watchHistory)
-      .where(
-        and(eq(watchHistory.userId, userId), eq(watchHistory.isDeleted, 0)),
-      )
-      .limit(10_000)
-      .all();
-    const seen = new Set(seenRows.map((r) => r.videoId));
+    const seen = watchedVideoIds(
+      db,
+      userId,
+      pool.map((video) => video.videoId),
+    );
     pool = pool.filter((v) => !seen.has(v.videoId));
 
     // Taste-sort the tail for users past cold start. DB + in-memory only (the
@@ -330,18 +325,11 @@ export const feedRouter = router({
         }
       }
       if (ctx.userId) {
-        const seenRows = ctx.db
-          .select({ videoId: watchHistory.videoId })
-          .from(watchHistory)
-          .where(
-            and(
-              eq(watchHistory.userId, ctx.userId),
-              eq(watchHistory.isDeleted, 0),
-            ),
-          )
-          .limit(10_000)
-          .all();
-        const seen = new Set(seenRows.map((r) => r.videoId));
+        const seen = watchedVideoIds(
+          ctx.db,
+          ctx.userId,
+          pool.map((video) => video.videoId),
+        );
         pool = pool.filter((v) => !seen.has(v.videoId));
       }
       const { videos, hasMore } = sliceHomeFeedStream(pool, skip, pageSize);

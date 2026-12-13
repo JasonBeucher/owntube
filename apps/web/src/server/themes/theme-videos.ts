@@ -1,6 +1,7 @@
 import { stripRestrictedListVideos } from "@/lib/feed-exclude-restricted";
 import { mapWithConcurrency } from "@/lib/map-with-concurrency";
 import type { AppDb } from "@/server/db/client";
+import { watchedVideoIds } from "@/server/recommendation/watched-videos";
 import { readCachedChannelFirstPage } from "@/server/services/proxy";
 import type { UnifiedVideo } from "@/server/services/proxy.types";
 import { getUserSettings } from "@/server/settings/profile";
@@ -23,7 +24,6 @@ import {
   nowUnix,
   readChannelThemes,
   type ThemeRow,
-  watchedVideoIds,
 } from "@/server/themes/store";
 
 /**

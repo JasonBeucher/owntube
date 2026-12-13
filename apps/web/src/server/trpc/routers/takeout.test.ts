@@ -109,6 +109,122 @@ describe("takeoutRouter.import", () => {
     sqlite.close();
   });
 
+  describe("watches an earlier import stored at its own export's offset", () => {
+    const SUMMER_EXPORT_OFFSET = 2 * 3600;
+    const WINTER_EXPORT_OFFSET = 3600;
+    const videoIds = ["aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc"];
+    const watches = videoIds.map((videoId, index) =>
+      watch({
+        videoId,
+        videoTitle: `Video ${index}`,
+        watchedAt: WATCHED_AT - index * 86_400,
+        legacyWatchedAt: WATCHED_AT - index * 86_400 + WINTER_EXPORT_OFFSET,
+      }),
+    );
+
+    function storeSummerCopies(
+      db: ReturnType<typeof setup>["db"],
+      userId: number,
+    ) {
+      for (const { videoId, watchedAt } of watches) {
+        const startedAt = watchedAt + SUMMER_EXPORT_OFFSET;
+        db.insert(watchHistory)
+          .values({
+            userId,
+            videoId,
+            channelId: "unknown",
+            startedAt,
+            createdAt: startedAt,
+          })
+          .run();
+      }
+    }
+
+    it("completes and moves them", async () => {
+      const { db, sqlite, userId, caller } = setup();
+      storeSummerCopies(db, userId);
+
+      const result = await caller.takeout.import({
+        mode: "merge",
+        history: watches,
+      });
+      expect(result.history).toEqual({ added: 0, updated: 3 });
+      const rows = db
+        .select()
+        .from(watchHistory)
+        .orderBy(asc(watchHistory.videoId))
+        .all();
+      expect(
+        rows.map(({ videoTitle, startedAt }) => ({ videoTitle, startedAt })),
+      ).toEqual(
+        watches.map(({ videoTitle, watchedAt }) => ({
+          videoTitle,
+          startedAt: watchedAt,
+        })),
+      );
+      sqlite.close();
+    });
+
+    it("removes them when the watch is also stored at the right time", async () => {
+      const { db, sqlite, userId, caller } = setup();
+      storeSummerCopies(db, userId);
+      for (const { videoId, videoTitle, watchedAt } of watches) {
+        db.insert(watchHistory)
+          .values({
+            userId,
+            videoId,
+            channelId: "UCYGjxo5ifuhnmvhPvCc3DJQ",
+            videoTitle,
+            startedAt: watchedAt,
+            createdAt: watchedAt,
+          })
+          .run();
+      }
+
+      const result = await caller.takeout.import({
+        mode: "merge",
+        history: watches,
+      });
+      expect(result.history).toEqual({ added: 0, updated: 3 });
+      expect(
+        db
+          .select({ startedAt: watchHistory.startedAt })
+          .from(watchHistory)
+          .orderBy(asc(watchHistory.videoId))
+          .all(),
+      ).toEqual(watches.map(({ watchedAt }) => ({ startedAt: watchedAt })));
+      sqlite.close();
+    });
+
+    it("keeps a rewatch at another gap", async () => {
+      const { db, sqlite, userId, caller } = setup();
+      storeSummerCopies(db, userId);
+      const rewatchedAt = WATCHED_AT + 90 * 60;
+      db.insert(watchHistory)
+        .values({
+          userId,
+          videoId: "aaaaaaaaaaa",
+          channelId: "unknown",
+          startedAt: rewatchedAt,
+          createdAt: rewatchedAt,
+        })
+        .run();
+
+      await caller.takeout.import({ mode: "merge", history: watches });
+      const rows = db
+        .select({ startedAt: watchHistory.startedAt })
+        .from(watchHistory)
+        .where(eq(watchHistory.videoId, "aaaaaaaaaaa"))
+        .orderBy(asc(watchHistory.startedAt))
+        .all();
+      expect(rows).toEqual([
+        { startedAt: WATCHED_AT },
+        { startedAt: rewatchedAt },
+      ]);
+      sqlite.close();
+    });
+  });
+
   it("replaces the history when asked", async () => {
     const { db, sqlite, userId, caller } = setup();
     db.insert(watchHistory)

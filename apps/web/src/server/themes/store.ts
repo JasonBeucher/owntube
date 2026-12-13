@@ -368,29 +368,6 @@ export function dislikedVideoIds(
   );
 }
 
-/** Watched video ids among `videoIds`, to keep them out of the rows. */
-export function watchedVideoIds(
-  db: AppDb,
-  userId: number,
-  videoIds: readonly string[],
-): Set<string> {
-  if (videoIds.length === 0) return new Set();
-  return new Set(
-    db
-      .select({ videoId: watchHistory.videoId })
-      .from(watchHistory)
-      .where(
-        and(
-          eq(watchHistory.userId, userId),
-          eq(watchHistory.isDeleted, 0),
-          inArray(watchHistory.videoId, [...videoIds]),
-        ),
-      )
-      .all()
-      .map((row) => row.videoId),
-  );
-}
-
 /** Saves a manual order: each theme gets its index as position. */
 export function saveThemeOrder(
   db: AppDb,
