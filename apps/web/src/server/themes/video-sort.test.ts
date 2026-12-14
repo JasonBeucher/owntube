@@ -10,12 +10,17 @@ import {
 import { channelCacheKey } from "@/server/services/proxy/cache";
 import type { UnifiedVideo } from "@/server/services/proxy.types";
 import type { ThemeRunDetail } from "@/server/themes/activity";
-import { insertThemes, nowUnix } from "@/server/themes/store";
+import {
+  insertThemes,
+  nowUnix,
+  saveAiClassification,
+} from "@/server/themes/store";
 import { resetVideoSortScans, runVideoSort } from "@/server/themes/video-sort";
 import {
   countPendingThemeVideos,
   rememberThemeVideos,
   resetNotedThemeVideos,
+  resortChannelVideos,
   sortedVideoThemes,
   themesVersion,
 } from "@/server/themes/video-themes";
@@ -264,6 +269,33 @@ describe("runVideoSort", () => {
     } finally {
       ANSWERS["On a traversé l'Atlantique"] = "divertissement";
     }
+  });
+
+  it("tells the LLM which themes the channel is in", async () => {
+    const { db, userId, gaming } = seed();
+    saveAiClassification(db, userId, "UCinoxtag", {
+      themeId: gaming.id,
+      secondaryThemeId: null,
+      confidence: 0.9,
+      context: "cache",
+    });
+    await runVideoSort(db, userId);
+    expect(prompts[0]?.user).toContain(
+      "Inoxtag [gaming] : On a traversé l'Atlantique",
+    );
+  });
+
+  it("sorts again the recent videos of a channel moved by hand", async () => {
+    const { db, userId, fun, gaming } = seed();
+    await runVideoSort(db, userId);
+    const version = themesVersion([fun, gaming]);
+    expect(countPendingThemeVideos(db, userId, version)).toBe(0);
+    // Its videos go back in the queue and keep their theme meanwhile.
+    expect(resortChannelVideos(db, userId, "UCinoxtag")).toBe(3);
+    expect(countPendingThemeVideos(db, userId, version)).toBe(3);
+    expect(sortedVideoThemes(db, userId, ["fortnite"]).get("fortnite")).toBe(
+      gaming.id,
+    );
   });
 
   it("does nothing without themes", async () => {

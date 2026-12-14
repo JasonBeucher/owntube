@@ -108,23 +108,58 @@ export function listSubscribedChannels(
   }));
 }
 
-/** Decayed watch weight of every channel the user watched. */
+/** Every channel in the user's history, however briefly watched. */
+export function watchedChannelIds(db: AppDb, userId: number): Set<string> {
+  return new Set(
+    db
+      .selectDistinct({ channelId: watchHistory.channelId })
+      .from(watchHistory)
+      .where(
+        and(eq(watchHistory.userId, userId), eq(watchHistory.isDeleted, 0)),
+      )
+      .all()
+      .map((row) => row.channelId),
+  );
+}
+
+/**
+ * A watch counts once it lasted this long. Google's history logs every Short
+ * swiped and every video that played a few seconds in a feed as watched: the
+ * next watch starting under two minutes later gives them away.
+ */
+export const MIN_REAL_WATCH_SECONDS = 120;
+
+/**
+ * Decayed weight of every channel the user really watched: Shorts and watches
+ * cut short (by their own length, or by the next watch) don't count.
+ */
 export function channelWatchWeights(
   db: AppDb,
   userId: number,
   nowSec: number,
 ): Map<string, number> {
-  const bucket = sql<number>`${watchHistory.startedAt} / ${WATCH_BUCKET_SECONDS}`;
-  const rows = db
-    .select({
-      channelId: watchHistory.channelId,
-      bucket,
-      count: count(),
-    })
-    .from(watchHistory)
-    .where(and(eq(watchHistory.userId, userId), eq(watchHistory.isDeleted, 0)))
-    .groupBy(watchHistory.channelId, bucket)
-    .all();
+  const rows = db.all<{ channelId: string; bucket: number; count: number }>(sql`
+    with timed as (
+      select
+        ${watchHistory.channelId} as channel_id,
+        ${watchHistory.startedAt} as started_at,
+        ${watchHistory.isShort} as is_short,
+        ${watchHistory.durationWatched} as duration_watched,
+        lead(${watchHistory.startedAt}) over (order by ${watchHistory.startedAt})
+          - ${watchHistory.startedAt} as until_next
+      from ${watchHistory}
+      where ${watchHistory.userId} = ${userId} and ${watchHistory.isDeleted} = 0
+    )
+    select
+      channel_id as channelId,
+      started_at / ${WATCH_BUCKET_SECONDS} as bucket,
+      count(*) as count
+    from timed
+    where is_short = 0
+      and min(duration_watched, coalesce(until_next, duration_watched))
+        >= ${MIN_REAL_WATCH_SECONDS}
+    group by channel_id, bucket
+  `);
   const buckets = new Map<string, { bucket: number; count: number }[]>();
   for (const row of rows) {
     const list = buckets.get(row.channelId) ?? [];

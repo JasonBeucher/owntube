@@ -40,6 +40,12 @@ const RESORT_MAX_AGE_SEC = 14 * 24 * 3600;
 /** Rows per write, well under SQLite's bound-parameter limit. */
 const WRITE_CHUNK_SIZE = 200;
 
+/**
+ * Raised when the sorting prompt changes, so the recent videos are sorted
+ * again under the new rules (2: the channel's themes as the default).
+ */
+const VIDEO_SORT_RULES = 2;
+
 const notedAt = new Map<number, Map<string, number>>();
 
 /**
@@ -52,9 +58,26 @@ export function themesVersion(themeRows: readonly ThemeRow[]): string {
     .sort((a, b) => a.id - b.id)
     .map((theme) => [theme.id, theme.name, theme.description]);
   return createHash("sha1")
-    .update(JSON.stringify(parts))
+    .update(JSON.stringify([VIDEO_SORT_RULES, parts]))
     .digest("hex")
     .slice(0, 16);
+}
+
+/**
+ * Videos of channels the user doesn't follow (recommended or discovered)
+ * join the home rows while this recent: the rows are about what's new, and
+ * a search can bring back an episode from years ago.
+ */
+export const SUGGESTION_MAX_AGE_SEC = 30 * 24 * 3600;
+
+export function isRecentSuggestion(
+  video: UnifiedVideo,
+  nowSec: number,
+): boolean {
+  return (
+    video.publishedAt !== undefined &&
+    nowSec - video.publishedAt <= SUGGESTION_MAX_AGE_SEC
+  );
 }
 
 function sortable(video: UnifiedVideo): boolean {
@@ -159,6 +182,29 @@ export function pendingThemeVideos(
       const video = parseVideo(row.videoJson);
       return video ? [{ videoId: row.videoId, video }] : [];
     });
+}
+
+/**
+ * A channel moved by hand gives its videos a new default theme: its recent
+ * videos are sorted again, keeping their theme meanwhile.
+ */
+export function resortChannelVideos(
+  db: AppDb,
+  userId: number,
+  channelId: string,
+): number {
+  return db
+    .update(videoThemes)
+    .set({ themesVersion: null })
+    .where(
+      and(
+        eq(videoThemes.userId, userId),
+        eq(videoThemes.channelId, channelId),
+        isNotNull(videoThemes.classifiedAt),
+        gte(videoThemes.publishedAt, nowUnix() - RESORT_MAX_AGE_SEC),
+      ),
+    )
+    .run().changes;
 }
 
 /** Videos the LLM has sorted, whatever their theme. */

@@ -3,6 +3,7 @@ import {
   buildClassificationMessages,
   buildMissingThemesMessages,
   buildTaxonomyMessages,
+  buildVideoClassificationMessages,
   type ChannelForPrompt,
   type ThemeForPrompt,
 } from "@/server/themes/prompts";
@@ -70,5 +71,38 @@ describe("buildMissingThemesMessages", () => {
     expect(system?.content).toContain("ni un format de vidéo");
     expect(system?.content).toContain("- jeux-video : Jeux vidéo");
     expect(user?.content).toContain("Chaînes mal classées (1)");
+  });
+});
+
+describe("buildVideoClassificationMessages", () => {
+  it("gives each video its channel's themes as the default", () => {
+    const [system, user] = buildVideoClassificationMessages(
+      [gaming],
+      [
+        {
+          channel: "Roknar",
+          channelThemes: ["tir-competitif", "jeux-video"],
+          title: "J'ai laissé une IA me coacher (j'obéis à tout)",
+          durationSeconds: 1260,
+          live: false,
+        },
+        {
+          channel: "Inconnu",
+          channelThemes: [],
+          title: "Un live",
+          durationSeconds: null,
+          live: true,
+        },
+      ],
+    );
+    expect(user?.content).toBe(
+      [
+        "v1 — Roknar [tir-competitif, jeux-video] : J'ai laissé une IA me coacher (j'obéis à tout) (21 min)",
+        "v2 — Inconnu : Un live (en direct)",
+      ].join("\n"),
+    );
+    expect(system?.content).toContain("c'est le choix par défaut");
+    // Example channels would pull every video of a channel into one theme.
+    expect(system?.content).not.toContain("GOTAGA");
   });
 });

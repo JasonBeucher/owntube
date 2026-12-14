@@ -78,7 +78,7 @@ function seed() {
     ["UCcook", "Cook", 0],
     ["UCnew", "New channel", 0],
   ] as const;
-  for (const [channelId, name, views] of channels) {
+  for (const [channelIndex, [channelId, name, views]] of channels.entries()) {
     db.insert(subscriptions)
       .values({ userId: user.id, channelId, subscribedAt: NOW })
       .run();
@@ -94,7 +94,10 @@ function seed() {
               ? "game-watched"
               : `${channelId}-seen-${index}`,
           channelId,
-          startedAt: NOW - index * 3600,
+          // Ten minutes apart between channels: each watch lasts until the
+          // next one starts.
+          startedAt: NOW - index * 3600 - channelIndex * 600,
+          durationWatched: 600,
           createdAt: NOW,
         })
         .run();

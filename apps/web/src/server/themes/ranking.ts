@@ -28,6 +28,19 @@ export function decayedWatchWeight(
   return weight;
 }
 
+/**
+ * A channel the user watches regularly: real watches worth at least this
+ * much, about one a month kept up, since weights halve every 180 days. Home
+ * rows show these channels first; the others only fill the places left, so
+ * a fresh video from a channel watched twice last year doesn't pass ahead
+ * of the favourites.
+ */
+export const REGULAR_CHANNEL_MIN_WEIGHT = 8;
+
+export function isRegularChannel(channelWeight: number): boolean {
+  return channelWeight >= REGULAR_CHANNEL_MIN_WEIGHT;
+}
+
 /** In a home theme row, a video counts half as much after this many hours. */
 export const ROW_RECENCY_HALF_LIFE_HOURS = 48;
 

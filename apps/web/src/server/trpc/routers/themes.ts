@@ -51,6 +51,7 @@ import {
 import {
   countPendingThemeVideos,
   countSortedThemeVideos,
+  resortChannelVideos,
   themesVersion,
 } from "@/server/themes/video-themes";
 import { protectedProcedure, router } from "@/server/trpc/init";
@@ -332,15 +333,19 @@ export const themesRouter = router({
       if (input.secondaryThemeId !== null) {
         requireTheme(ctx.db, ctx.userId, input.secondaryThemeId);
       }
+      const channelId = normalizeYoutubeChannelId(input.channelId);
       saveUserClassification(
         ctx.db,
         ctx.userId,
-        normalizeYoutubeChannelId(input.channelId),
+        channelId,
         input.themeId,
         input.secondaryThemeId !== input.themeId
           ? input.secondaryThemeId
           : null,
       );
+      if (resortChannelVideos(ctx.db, ctx.userId, channelId) > 0) {
+        return afterThemesEdited(ctx.db, ctx.userId);
+      }
       return afterChange(ctx.userId);
     }),
 

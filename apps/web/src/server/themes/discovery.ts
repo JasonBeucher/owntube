@@ -43,8 +43,12 @@ import {
   listUserThemes,
   nowUnix,
   readChannelThemes,
+  watchedChannelIds,
 } from "@/server/themes/store";
-import { rememberThemeVideos } from "@/server/themes/video-themes";
+import {
+  isRecentSuggestion,
+  rememberThemeVideos,
+} from "@/server/themes/video-themes";
 
 /**
  * The Discover row. The searches come from the local LLM once a day, in the
@@ -248,7 +252,7 @@ export async function buildDiscoveryRow(
     : results;
   const channelIds = new Set<string>([
     ...listSubscribedChannels(db, userId).map((channel) => channel.channelId),
-    ...channelWatchWeights(db, userId, nowUnix()).keys(),
+    ...watchedChannelIds(db, userId),
     ...settings.blockedRecommendationChannels,
   ]);
   const foundIds = visible.flatMap((result) =>
@@ -264,7 +268,12 @@ export async function buildDiscoveryRow(
     { channelIds, videoIds },
     Math.max(limit, SORTED_DISCOVERY_VIDEOS),
   );
-  rememberThemeVideos(db, userId, picked);
+  // Only recent ones can join a theme row.
+  rememberThemeVideos(
+    db,
+    userId,
+    picked.filter((video) => isRecentSuggestion(video, nowUnix())),
+  );
   const videos = picked.slice(0, limit);
   writeThemeRowsCache(userId, ROWS_CACHE_NAME, videos);
   return videos;

@@ -50,7 +50,8 @@ function seed() {
         userId: user.id,
         videoId: `seen${index}`,
         channelId,
-        startedAt: NOW,
+        startedAt: NOW - index * 3600,
+        durationWatched: 600,
         createdAt: NOW,
       })
       .run();

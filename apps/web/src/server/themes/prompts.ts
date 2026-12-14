@@ -142,6 +142,8 @@ export function buildClassificationMessages(
 
 export type VideoForPrompt = {
   channel: string;
+  /** Ids of the themes the channel itself is in, main one first. */
+  channelThemes: readonly string[];
   title: string;
   durationSeconds: number | null;
   live: boolean;
@@ -158,13 +160,20 @@ function videoLine(video: VideoForPrompt, index: number): string {
     : video.durationSeconds !== null
       ? `${Math.max(1, Math.round(video.durationSeconds / 60))} min`
       : "durée inconnue";
-  return `${videoClassificationKey(index)} — ${video.channel} : ${video.title.slice(0, 120)} (${length})`;
+  const channel =
+    video.channelThemes.length > 0
+      ? `${video.channel} [${video.channelThemes.join(", ")}]`
+      : video.channel;
+  return `${videoClassificationKey(index)} — ${channel} : ${video.title.slice(0, 120)} (${length})`;
 }
 
 /**
  * Sorts videos, not channels: one channel can post a produced video and a
- * game stream. The themes come without their example channels, which made
- * the LLM copy the channel's theme instead of reading the video.
+ * game stream. Each video comes with its channel's themes as the default,
+ * since a title often hides what a video is (a Counter-Strike creator's "I
+ * let an AI coach me"); the LLM moves it only when the title or the format
+ * clearly shows another genre. The themes come without their example
+ * channels, which pulled every video of a channel into one theme.
  */
 export function buildVideoClassificationMessages(
   themes: readonly ThemeForPrompt[],
@@ -179,7 +188,8 @@ export function buildVideoClassificationMessages(
           themes.map((theme) => ({ ...theme, examples: [] })),
         ),
         "",
-        "Pour chaque vidéo, donne l'id du thème qui correspond à cette vidéo-là, d'après son titre, sa durée et sa chaîne : une même chaîne peut avoir des vidéos dans des thèmes différents.",
+        "Pour chaque vidéo, donne l'id du thème qui correspond à cette vidéo-là, d'après son titre, sa durée et sa chaîne.",
+        "Entre crochets après le nom de la chaîne, les ids des thèmes où elle est rangée : c'est le choix par défaut, car un titre seul cache souvent ce qu'est la vidéo (chez un joueur de Counter-Strike, « j'ai laissé une IA me coacher » est une vidéo de Counter-Strike). Choisis un autre thème seulement quand le titre, la durée ou le format montrent clairement un autre genre de vidéo : un live ou une rediffusion, un clip musical, une recette, un voyage raconté.",
         "Respecte la description d'un thème, y compris ce qu'elle exclut.",
         "Range d'après le genre de la vidéo plutôt que d'après son sujet du moment : le défi, le concept, la sortie entre amis ou l'histoire racontée par un youtubeur va avec les vidéos du même genre, même s'il y est question de nourriture, d'un voyage ou d'un lieu ; un thème de sujet (cuisine, voyage, automobile…) reçoit les vidéos faites pour ce sujet : recettes, guides, essais, récits. Une partie de jeu vidéo va dans un thème de jeu vidéo.",
         "Un live ou une rediffusion de live (plus de deux heures, « live », « VOD », « rediff ») est un stream : il ne va jamais dans un thème dont la description exclut les streams ; range-le d'après ce qu'on y fait (une partie de jeu va dans un thème de jeu vidéo).",

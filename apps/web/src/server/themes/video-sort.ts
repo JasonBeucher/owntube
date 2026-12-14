@@ -17,6 +17,7 @@ import {
   listSubscribedChannels,
   listUserThemes,
   nowUnix,
+  readChannelThemes,
   type ThemeRow,
 } from "@/server/themes/store";
 import { latestLongVideos } from "@/server/themes/theme-videos";
@@ -108,6 +109,24 @@ function promptThemes(themeRows: readonly ThemeRow[]): ThemeForPrompt[] {
   }));
 }
 
+/** Slugs of the themes each classified channel is in, main one first. */
+function channelThemeSlugs(
+  db: AppDb,
+  userId: number,
+  themeRows: readonly ThemeRow[],
+): Map<string, string[]> {
+  const slugById = new Map(themeRows.map((theme) => [theme.id, theme.slug]));
+  const slugs = new Map<string, string[]>();
+  for (const row of readChannelThemes(db, userId)) {
+    const list = [row.themeId, row.secondaryThemeId].flatMap((themeId) => {
+      const slug = themeId === null ? undefined : slugById.get(themeId);
+      return slug ? [slug] : [];
+    });
+    if (list.length > 0) slugs.set(row.channelId, list);
+  }
+  return slugs;
+}
+
 /** A video of the Activity page; without `to`, the LLM gave no answer. */
 function videoDetail({ video }: PendingVideo): VideoRunDetail {
   return {
@@ -117,9 +136,13 @@ function videoDetail({ video }: PendingVideo): VideoRunDetail {
   };
 }
 
-function promptVideo({ video }: PendingVideo): VideoForPrompt {
+function promptVideo(
+  { video }: PendingVideo,
+  channelThemes: ReadonlyMap<string, readonly string[]>,
+): VideoForPrompt {
   return {
     channel: video.channelName?.trim() || "chaîne inconnue",
+    channelThemes: channelThemes.get(video.channelId ?? "") ?? [],
     title: video.title,
     durationSeconds:
       video.durationSeconds && video.durationSeconds > 0
@@ -161,12 +184,13 @@ export async function runVideoSort(
       total: sorted + countPendingThemeVideos(db, userId, version),
     });
 
+    const channelThemes = channelThemeSlugs(db, userId, themeRows);
     let answer: Record<string, unknown>;
     try {
       answer = await askLlm(
         buildVideoClassificationMessages(
           promptThemes(themeRows),
-          batch.map(promptVideo),
+          batch.map((pending) => promptVideo(pending, channelThemes)),
         ),
         classificationAnswerSchema,
         { purpose: "themes.videos", maxTokens: VIDEO_SORT_MAX_TOKENS },

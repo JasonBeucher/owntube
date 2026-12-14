@@ -7,6 +7,7 @@ import type { UnifiedVideo } from "@/server/services/proxy.types";
 import { getUserSettings } from "@/server/settings/profile";
 import { fetchChannelRss } from "@/server/subscriptions/channel-rss";
 import {
+  isRegularChannel,
   pickHomeThemes,
   rankThemes,
   themeRowScore,
@@ -27,6 +28,7 @@ import {
   type ThemeRow,
 } from "@/server/themes/store";
 import {
+  isRecentSuggestion,
   rememberThemeVideos,
   sortedVideoThemes,
   videosSortedInto,
@@ -90,7 +92,8 @@ const REPEAT_CHANNEL_SHARE = 0.5;
 /**
  * One row from the latest videos of each channel (channels in priority order,
  * each list newest first): at most `perChannel` per channel, excluded and
- * upcoming videos skipped, then the first `limit` in the requested order.
+ * upcoming videos skipped, then the first `limit` in the requested order. A
+ * weighted row puts the channels the user watches regularly first.
  */
 export function mergeThemeRow(
   channels: readonly { weight: number; videos: readonly UnifiedVideo[] }[],
@@ -102,7 +105,7 @@ export function mergeThemeRow(
     nowSec: number;
   },
 ): UnifiedVideo[] {
-  const picked: { video: UnifiedVideo; score: number }[] = [];
+  const picked: { video: UnifiedVideo; regular: boolean; score: number }[] = [];
   const seen = new Set<string>();
   for (const channel of channels) {
     let taken = 0;
@@ -121,17 +124,25 @@ export function mergeThemeRow(
           ? (video.publishedAt ?? 0)
           : themeRowScore(channel.weight, video.publishedAt, options.nowSec) *
             REPEAT_CHANNEL_SHARE ** taken;
-      picked.push({ video, score });
+      picked.push({
+        video,
+        regular:
+          options.order === "weighted" && isRegularChannel(channel.weight),
+        score,
+      });
       taken++;
     }
   }
   return picked
-    .sort((a, b) => b.score - a.score)
+    .sort((a, b) => Number(b.regular) - Number(a.regular) || b.score - a.score)
     .slice(0, options.limit)
     .map((entry) => entry.video);
 }
 
-/** At most this share of a row goes to videos of channels the user doesn't follow. */
+/**
+ * At most this share of a row goes to videos of channels the user doesn't
+ * follow, published within `SUGGESTION_MAX_AGE_SEC`.
+ */
 const SUGGESTION_SHARE = 0.25;
 /** In a weighted row, a suggestion takes every n-th place. */
 const SUGGESTION_EVERY = 4;
@@ -300,7 +311,10 @@ async function buildRows(
             list.push(withoutReason(entry.video));
           }
           ownByChannel.set(channelId, list);
-        } else if (!blocked.has(channelId)) {
+        } else if (
+          !blocked.has(channelId) &&
+          isRecentSuggestion(entry.video, nowSec)
+        ) {
           const list = suggestionsByChannel.get(channelId) ?? [];
           list.push({
             ...entry.video,

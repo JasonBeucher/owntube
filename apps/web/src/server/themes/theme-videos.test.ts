@@ -89,11 +89,37 @@ describe("mergeThemeRow", () => {
     const row = mergeThemeRow(
       [
         channel([video("favourite-old", NOW - 14 * 24 * HOUR)], 50),
-        channel([video("fresh", NOW - 2 * HOUR)], 2),
+        channel([video("fresh", NOW - 2 * HOUR)], 10),
       ],
       { perChannel: 2, limit: 10, exclude: new Set(), ...WEIGHTED },
     );
     expect(row.map((item) => item.videoId)).toEqual(["fresh", "favourite-old"]);
+  });
+
+  it("fills with channels rarely watched only after the regular ones", () => {
+    const row = mergeThemeRow(
+      [
+        channel([video("rare-fresh", NOW - HOUR)], 4),
+        channel([video("regular-old", NOW - 14 * 24 * HOUR)], 8),
+        channel([video("never", NOW - 2 * HOUR)], 0),
+      ],
+      { perChannel: 2, limit: 10, exclude: new Set(), ...WEIGHTED },
+    );
+    expect(row.map((item) => item.videoId)).toEqual([
+      "regular-old",
+      "rare-fresh",
+      "never",
+    ]);
+    // The theme page keeps every channel by date.
+    expect(
+      mergeThemeRow(
+        [
+          channel([video("rare-fresh", NOW - HOUR)], 4),
+          channel([video("regular-old", NOW - 14 * 24 * HOUR)], 8),
+        ],
+        { perChannel: 2, limit: 10, exclude: new Set(), ...NEWEST },
+      ).map((item) => item.videoId),
+    ).toEqual(["rare-fresh", "regular-old"]);
   });
 
   it("puts other channels between two videos of the same favourite", () => {
@@ -270,11 +296,13 @@ describe("buildThemeFeed", () => {
     expect(gamingFeed.map((v) => v.videoId)).toEqual(["gta", "ranked"]);
   });
 
-  it("leaves out suggestions from blocked channels and watched videos", async () => {
+  it("leaves out suggestions from blocked channels, watched videos and old ones", async () => {
     const { db, userId, fun } = seedFeed();
     rememberThemeVideos(db, userId, [
       longVideo("blocked", "UCblocked", 1),
       longVideo("seen", "UCother", 1),
+      // A search brought back an episode from years ago.
+      longVideo("old-episode", "UCpodcast", 6 * 365 * 24),
     ]);
     saveVideoThemes(
       db,
@@ -282,6 +310,7 @@ describe("buildThemeFeed", () => {
       [
         { videoId: "blocked", themeId: fun.id },
         { videoId: "seen", themeId: fun.id },
+        { videoId: "old-episode", themeId: fun.id },
       ],
       "v",
     );
