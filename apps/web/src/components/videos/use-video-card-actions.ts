@@ -7,17 +7,35 @@ import { useCallback } from "react";
 import { toast } from "@/components/ui/toast";
 import {
   type HomeFeedPage,
+  type ResumePositionsData,
+  type SubscriptionFeedPage,
+  type ThemeFeedData,
+  type ThemeRowsData,
   withoutFeedChannel,
   withoutFeedVideo,
+  withoutThemeFeedVideo,
+  withoutThemeRowsVideo,
+  withResumeVideoCompleted,
+  withSubscriptionVideoWatched,
 } from "@/components/videos/home-feed-cache";
 import { trpc } from "@/trpc/react";
+
+const MAX_VIDEO_DURATION_SECONDS = 60 * 60 * 24;
 
 export type ActionVideo = {
   videoId: string;
   title?: string;
   channelId?: string;
   channelName?: string;
+  durationSeconds?: number;
 };
+
+function sanitizeDurationSeconds(value: number | undefined): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
+    return 0;
+  }
+  return Math.min(Math.round(value), MAX_VIDEO_DURATION_SECONDS);
+}
 
 type InteractionState = { like: boolean; dislike: boolean; save: boolean };
 
@@ -84,12 +102,23 @@ export function useVideoCardActions(
   const createPlaylist = trpc.playlists.create.useMutation({
     onSuccess: () => utils.playlists.list.invalidate(),
   });
+  const markWatchedMutation = trpc.history.markWatched.useMutation({
+    onSuccess: () =>
+      Promise.all([
+        utils.history.list.invalidate(),
+        utils.history.resumePositions.invalidate(),
+        utils.history.watchedVideoIds.invalidate(),
+        utils.video.related.invalidate(),
+        utils.shorts.feed.invalidate(),
+      ]),
+  });
 
   const pending =
     setInteraction.isPending ||
     blockChannel.isPending ||
     addItem.isPending ||
-    createPlaylist.isPending;
+    createPlaylist.isPending ||
+    markWatchedMutation.isPending;
 
   const patchHomeFeed = useCallback(
     (
@@ -252,6 +281,72 @@ export function useVideoCardActions(
       toast(`Added to ${name}`);
     });
 
+  const markWatched = () => {
+    const durationSeconds = sanitizeDurationSeconds(video.durationSeconds);
+    const homeFilter = {
+      queryKey: getQueryKey(trpc.feed.home, undefined, "infinite"),
+    };
+    const themeRowsFilter = {
+      queryKey: getQueryKey(trpc.themes.rows, undefined, "query"),
+    };
+    const themeFeedFilter = {
+      queryKey: getQueryKey(trpc.themes.themeFeed, undefined, "query"),
+    };
+    const subsFilter = {
+      queryKey: getQueryKey(
+        trpc.subscriptions.mergedFeedInfinite,
+        undefined,
+        "infinite",
+      ),
+    };
+    const resumeFilter = {
+      queryKey: getQueryKey(trpc.history.resumePositions, undefined, "query"),
+    };
+
+    const snapshots = [
+      ...queryClient.getQueriesData(homeFilter),
+      ...queryClient.getQueriesData(themeRowsFilter),
+      ...queryClient.getQueriesData(themeFeedFilter),
+      ...queryClient.getQueriesData(subsFilter),
+      ...queryClient.getQueriesData(resumeFilter),
+    ];
+
+    patchHomeFeed((data) => withoutFeedVideo(data, videoId));
+    patchDiscovery((item) => item.videoId === videoId);
+    queryClient.setQueriesData<ThemeRowsData>(themeRowsFilter, (data) =>
+      withoutThemeRowsVideo(data, videoId),
+    );
+    queryClient.setQueriesData<ThemeFeedData>(themeFeedFilter, (data) =>
+      withoutThemeFeedVideo(data, videoId),
+    );
+    queryClient.setQueriesData<InfiniteData<SubscriptionFeedPage>>(
+      subsFilter,
+      (data) => withSubscriptionVideoWatched(data, videoId),
+    );
+    queryClient.setQueriesData<ResumePositionsData>(resumeFilter, (data) =>
+      withResumeVideoCompleted(data, videoId, durationSeconds),
+    );
+
+    return run(
+      async () => {
+        await markWatchedMutation.mutateAsync({
+          videoId,
+          channelId: video.channelId?.trim() || undefined,
+          videoDurationSeconds: durationSeconds,
+          videoTitle: video.title?.trim() || undefined,
+          channelName: video.channelName?.trim() || undefined,
+        });
+        toast("Marked as watched");
+      },
+      () => {
+        for (const [key, data] of snapshots) {
+          queryClient.setQueryData(key, data);
+        }
+        void utils.themes.discovery.invalidate();
+      },
+    );
+  };
+
   return {
     saved: current.save,
     liked: current.like,
@@ -264,5 +359,6 @@ export function useVideoCardActions(
     blockRecommendationChannel,
     addToPlaylist,
     createPlaylistWithVideo,
+    markWatched,
   };
 }

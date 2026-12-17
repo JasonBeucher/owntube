@@ -289,4 +289,117 @@ describe("historyRouter", () => {
     });
     sqlite.close();
   });
+
+  it("marks an unwatched video as completely watched", async () => {
+    const { db, sqlite } = createTestDb();
+    const now = Math.floor(Date.now() / 1000);
+    const user = db
+      .insert(users)
+      .values({
+        email: "mark-watched-new@example.com",
+        passwordHash: "x",
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning({ id: users.id })
+      .get();
+
+    const caller = appRouter.createCaller({ db, userId: user.id });
+    const res = await caller.history.markWatched({
+      videoId: "dQw4w9WgXcQ",
+      channelId: "UC1",
+      videoDurationSeconds: 600,
+      videoTitle: "Never Gonna Give You Up",
+      channelName: "Rick Astley",
+    });
+    expect(res.updated).toBe(false);
+
+    const row = db
+      .select()
+      .from(watchHistory)
+      .where(eq(watchHistory.id, res.id))
+      .get();
+    expect(row).toMatchObject({
+      videoId: "dQw4w9WgXcQ",
+      channelId: "UC1",
+      durationWatched: 600,
+      positionSeconds: 600,
+      videoDurationSeconds: 600,
+      completed: 1,
+      videoTitle: "Never Gonna Give You Up",
+      channelName: "Rick Astley",
+    });
+
+    const [resume] = await caller.history.resumePositions({
+      videoIds: ["dQw4w9WgXcQ"],
+    });
+    expect(resume).toMatchObject({
+      videoId: "dQw4w9WgXcQ",
+      positionSeconds: 600,
+      videoDurationSeconds: 600,
+      completed: true,
+    });
+    sqlite.close();
+  });
+
+  it("completes an existing partial watch in place without duplicating it", async () => {
+    const { db, sqlite } = createTestDb();
+    const now = Math.floor(Date.now() / 1000);
+    const user = db
+      .insert(users)
+      .values({
+        email: "mark-watched-existing@example.com",
+        passwordHash: "x",
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning({ id: users.id })
+      .get();
+
+    const partial = db
+      .insert(watchHistory)
+      .values({
+        userId: user.id,
+        videoId: "dQw4w9WgXcQ",
+        channelId: "unknown",
+        startedAt: now - 3 * 60 * 60,
+        durationWatched: 120,
+        positionSeconds: 120,
+        videoDurationSeconds: 600,
+        completed: 0,
+        isDeleted: 0,
+        isShort: 0,
+        createdAt: now - 3 * 60 * 60,
+      })
+      .returning({ id: watchHistory.id })
+      .get();
+
+    const caller = appRouter.createCaller({ db, userId: user.id });
+    const res = await caller.history.markWatched({
+      videoId: "dQw4w9WgXcQ",
+      channelId: "UC1",
+      videoDurationSeconds: 0,
+      videoTitle: "Never Gonna Give You Up",
+      channelName: "Rick Astley",
+    });
+    expect(res).toEqual({ id: partial.id, updated: true });
+
+    const allRows = db
+      .select()
+      .from(watchHistory)
+      .where(eq(watchHistory.userId, user.id))
+      .all();
+    expect(allRows).toHaveLength(1);
+    expect(allRows[0]).toMatchObject({
+      id: partial.id,
+      channelId: "UC1",
+      durationWatched: 600,
+      positionSeconds: 600,
+      videoDurationSeconds: 600,
+      completed: 1,
+      videoTitle: "Never Gonna Give You Up",
+      channelName: "Rick Astley",
+    });
+    sqlite.close();
+  });
 });

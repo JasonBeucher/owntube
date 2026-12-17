@@ -5,6 +5,7 @@ import { IconButton } from "@/components/ui/button";
 import {
   IconCheck,
   IconClock,
+  IconEye,
   IconMore,
   IconPlaylistAdd,
   IconTrash,
@@ -28,6 +29,7 @@ export function LibraryItemMenu({
   removeLabel,
   onRemove,
   offerWatchLater = true,
+  offerMarkWatched = true,
   appearance = "row",
 }: {
   video: ActionVideo;
@@ -35,6 +37,8 @@ export function LibraryItemMenu({
   onRemove: () => void;
   /** Off in Watch later itself, where removing is the same action. */
   offerWatchLater?: boolean;
+  /** Off on history rows that are already completed. */
+  offerMarkWatched?: boolean;
   /** `row` is always visible; `card` appears with the card's hover or focus. */
   appearance?: "row" | "card";
 }) {
@@ -99,6 +103,15 @@ export function LibraryItemMenu({
         >
           Save to playlist…
         </MenuItem>
+        {offerMarkWatched ? (
+          <MenuItem
+            icon={<IconEye />}
+            onSelect={() => void actions.markWatched()}
+            disabled={actions.pending}
+          >
+            Mark as watched
+          </MenuItem>
+        ) : null}
         <MenuSeparator />
         <MenuItem icon={<IconTrash />} onSelect={onRemove}>
           {removeLabel}

@@ -120,6 +120,7 @@ function SubscriptionVideoCard({ video }: { video: SubscriptionFeedVideo }) {
             title: video.title,
             channelId: video.channelId,
             channelName: video.channelName,
+            durationSeconds: video.durationSeconds,
           }}
         />
       }

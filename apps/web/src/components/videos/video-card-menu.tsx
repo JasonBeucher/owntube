@@ -6,6 +6,7 @@ import {
   IconBlock,
   IconCheck,
   IconClock,
+  IconEye,
   IconMore,
   IconPlaylistAdd,
   IconThumbDown,
@@ -87,6 +88,13 @@ export function VideoCardMenu({
           disabled={actions.pending}
         >
           {actions.liked ? "Remove like" : "Like"}
+        </MenuItem>
+        <MenuItem
+          icon={<IconEye />}
+          onSelect={() => void actions.markWatched()}
+          disabled={actions.pending}
+        >
+          Mark as watched
         </MenuItem>
         {recommended ? (
           <>

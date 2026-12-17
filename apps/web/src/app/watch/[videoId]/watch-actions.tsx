@@ -7,6 +7,7 @@ import {
   IconBlock,
   IconCheck,
   IconClock,
+  IconEye,
   IconMore,
   IconPlaylistAdd,
   IconShare,
@@ -163,7 +164,7 @@ export function WatchActions({
           <IconShare size={18} />
           Share
         </Button>
-        {signedIn && video.channelId ? (
+        {signedIn ? (
           <Menu
             label="More actions"
             trigger={(triggerProps) => (
@@ -178,14 +179,23 @@ export function WatchActions({
             )}
           >
             <MenuItem
-              icon={<IconBlock />}
-              onSelect={unlessPending(actions.blockRecommendationChannel)}
+              icon={<IconEye />}
+              onSelect={unlessPending(actions.markWatched)}
               disabled={actions.pending}
             >
-              {video.channelName
-                ? `Don't recommend ${video.channelName}`
-                : "Don't recommend this channel"}
+              Mark as watched
             </MenuItem>
+            {video.channelId ? (
+              <MenuItem
+                icon={<IconBlock />}
+                onSelect={unlessPending(actions.blockRecommendationChannel)}
+                disabled={actions.pending}
+              >
+                {video.channelName
+                  ? `Don't recommend ${video.channelName}`
+                  : "Don't recommend this channel"}
+              </MenuItem>
+            ) : null}
           </Menu>
         ) : null}
       </div>

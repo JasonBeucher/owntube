@@ -6,7 +6,10 @@ import { clearRecommendationCachesForUser } from "@/server/recommendation/engine
 import { loadWatchedVideoIdsForRecommendations } from "@/server/recommendation/watched-videos";
 import { fetchVideoDetail } from "@/server/services/proxy";
 import { getUserProxyOverrides } from "@/server/settings/profile";
+import { clearThemeRowsCache } from "@/server/themes/rows-cache";
 import { protectedProcedure, router } from "@/server/trpc/init";
+
+const MAX_VIDEO_DURATION_SECONDS = 60 * 60 * 24;
 
 const historyEventInputSchema = z.object({
   videoId: z.string().min(5).max(64),
@@ -16,14 +19,14 @@ const historyEventInputSchema = z.object({
     .number()
     .int()
     .min(0)
-    .max(60 * 60 * 24)
+    .max(MAX_VIDEO_DURATION_SECONDS)
     .default(0),
   /** Playback offset to resume from. Latest value wins so rewinding moves it back. */
   positionSeconds: z
     .number()
     .int()
     .min(0)
-    .max(60 * 60 * 24)
+    .max(MAX_VIDEO_DURATION_SECONDS)
     .optional(),
   completed: z.boolean().default(false),
   /** Total video length; 0 = unknown. Rows with 0 are excluded from engagement-weighted signals. */
@@ -31,11 +34,24 @@ const historyEventInputSchema = z.object({
     .number()
     .int()
     .min(0)
-    .max(60 * 60 * 24)
+    .max(MAX_VIDEO_DURATION_SECONDS)
     .default(0),
   /** Recorded from the Shorts feed — kept out of the long-form recommendation signal. */
   isShort: z.boolean().default(false),
   /** Denormalized for history search/display; absent on events from callers without detail loaded. */
+  videoTitle: z.string().trim().min(1).max(300).optional(),
+  channelName: z.string().trim().min(1).max(200).optional(),
+});
+
+const markWatchedInputSchema = z.object({
+  videoId: z.string().min(5).max(64),
+  channelId: z.string().min(1).max(128).optional(),
+  videoDurationSeconds: z
+    .number()
+    .int()
+    .min(0)
+    .max(MAX_VIDEO_DURATION_SECONDS)
+    .default(0),
   videoTitle: z.string().trim().min(1).max(300).optional(),
   channelName: z.string().trim().min(1).max(200).optional(),
 });
@@ -99,6 +115,7 @@ export const historyRouter = router({
           .run();
         if (input.completed) {
           clearRecommendationCachesForUser(ctx.userId);
+          clearThemeRowsCache(ctx.userId);
         }
         return { id: recent.id, updated: true };
       }
@@ -128,7 +145,91 @@ export const historyRouter = router({
         .get();
       if (input.completed) {
         clearRecommendationCachesForUser(ctx.userId);
+        clearThemeRowsCache(ctx.userId);
       }
+      return { id: inserted.id, updated: false };
+    }),
+  /**
+   * Marks a video as completely watched from a card or list menu. Updates the
+   * latest history row when one exists so partially watched entries finish in
+   * place without duplicating history; otherwise inserts a completed row.
+   */
+  markWatched: protectedProcedure
+    .input(markWatchedInputSchema)
+    .mutation(({ ctx, input }) => {
+      const ts = nowUnix();
+      const recent = ctx.db
+        .select()
+        .from(watchHistory)
+        .where(
+          and(
+            eq(watchHistory.userId, ctx.userId),
+            eq(watchHistory.videoId, input.videoId),
+            eq(watchHistory.isDeleted, 0),
+          ),
+        )
+        .orderBy(desc(watchHistory.startedAt))
+        .limit(1)
+        .all()[0];
+
+      if (recent) {
+        const videoDurationSeconds = Math.max(
+          recent.videoDurationSeconds,
+          input.videoDurationSeconds,
+        );
+        const durationWatched = Math.max(
+          recent.durationWatched,
+          videoDurationSeconds,
+        );
+        const positionSeconds =
+          videoDurationSeconds > 0
+            ? videoDurationSeconds
+            : recent.positionSeconds;
+        const channelId =
+          recent.channelId && recent.channelId !== "unknown"
+            ? recent.channelId
+            : (input.channelId ?? recent.channelId);
+        ctx.db
+          .update(watchHistory)
+          .set({
+            channelId,
+            durationWatched,
+            positionSeconds,
+            completed: 1,
+            videoDurationSeconds,
+            videoTitle: recent.videoTitle ?? input.videoTitle ?? null,
+            channelName: recent.channelName ?? input.channelName ?? null,
+            createdAt: ts,
+          })
+          .where(eq(watchHistory.id, recent.id))
+          .run();
+        clearRecommendationCachesForUser(ctx.userId);
+        clearThemeRowsCache(ctx.userId);
+        return { id: recent.id, updated: true };
+      }
+
+      const duration = input.videoDurationSeconds;
+      const inserted = ctx.db
+        .insert(watchHistory)
+        .values({
+          userId: ctx.userId,
+          videoId: input.videoId,
+          channelId: input.channelId ?? "unknown",
+          startedAt: ts,
+          durationWatched: duration,
+          positionSeconds: duration,
+          completed: 1,
+          videoDurationSeconds: duration,
+          isDeleted: 0,
+          isShort: 0,
+          videoTitle: input.videoTitle ?? null,
+          channelName: input.channelName ?? null,
+          createdAt: ts,
+        })
+        .returning({ id: watchHistory.id })
+        .get();
+      clearRecommendationCachesForUser(ctx.userId);
+      clearThemeRowsCache(ctx.userId);
       return { id: inserted.id, updated: false };
     }),
   list: protectedProcedure

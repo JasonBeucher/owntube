@@ -112,6 +112,7 @@ function FeatureSlide({
     title: video.title,
     channelId: video.channelId,
     channelName: video.channelName,
+    durationSeconds: video.durationSeconds,
   };
 
   return (

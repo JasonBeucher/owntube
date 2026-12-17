@@ -126,6 +126,7 @@ export function FeedVideoCard({
     title: video.title,
     channelId: video.channelId,
     channelName: video.channelName,
+    durationSeconds: video.durationSeconds,
   };
   return (
     <VideoCard
@@ -170,6 +171,20 @@ export function ContinueWatchingRail({
               item.remainingSeconds !== null
                 ? formatTimeLeft(item.remainingSeconds)
                 : item.channelName
+            }
+            actions={
+              <VideoCardMenu
+                video={{
+                  videoId: item.videoId,
+                  title: item.title,
+                  channelId:
+                    item.channelId === "unknown" ? undefined : item.channelId,
+                  channelName:
+                    item.channelName === item.channelId
+                      ? undefined
+                      : item.channelName,
+                }}
+              />
             }
           />
         </RailItem>

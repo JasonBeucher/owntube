@@ -148,6 +148,7 @@ export function WatchDetails({
               title: detail.title,
               channelId: detail.channelId,
               channelName: detail.channelName,
+              durationSeconds: detail.durationSeconds,
             }}
           />
         </div>

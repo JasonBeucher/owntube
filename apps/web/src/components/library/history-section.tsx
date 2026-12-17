@@ -126,11 +126,13 @@ function HistoryRow({
       }
       actions={
         <LibraryItemMenu
+          offerMarkWatched={item.completed !== 1}
           video={{
             videoId: item.videoId,
             title: title ?? undefined,
             channelId: linkableChannelId(item.channelId) ?? undefined,
             channelName,
+            durationSeconds: item.videoDurationSeconds || undefined,
           }}
           removeLabel="Remove from history"
           onRemove={onRemove}
