@@ -54,7 +54,7 @@ export function useShortsFeed({
   initialItems: UnifiedVideo[];
   /** Null when the server returned the last page; undefined when its first fetch failed. */
   initialCursor: string | null | undefined;
-  /** Seen or watched ids the server already knew about. */
+  /** Shorts seen lately, which the server already knew about. */
   initialExcluded: string[];
   /** The short a shared link opened, shown even if already seen. */
   keepVideoId?: string;

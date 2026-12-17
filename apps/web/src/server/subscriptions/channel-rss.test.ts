@@ -1,5 +1,9 @@
-import { describe, expect, it } from "vitest";
-import { parseChannelRss } from "@/server/subscriptions/channel-rss";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  channelShortsPlaylistId,
+  fetchChannelShortsRss,
+  parseChannelRss,
+} from "@/server/subscriptions/channel-rss";
 
 const FEED = `<?xml version="1.0" encoding="UTF-8"?>
 <feed xmlns:yt="http://www.youtube.com/xml/schemas/2015" xmlns:media="http://search.yahoo.com/mrss/" xmlns="http://www.w3.org/2005/Atom">
@@ -52,5 +56,63 @@ describe("parseChannelRss", () => {
 
   it("returns nothing for a page that is not a feed", () => {
     expect(parseChannelRss("<html></html>", "UCchan")).toEqual([]);
+  });
+});
+
+const CHANNEL_ID = "UCWeg2Pkate69NFdBeuRFTAw";
+
+describe("channelShortsPlaylistId", () => {
+  it("swaps the channel prefix for the Shorts playlist one", () => {
+    expect(channelShortsPlaylistId(CHANNEL_ID)).toBe(
+      "UUSHWeg2Pkate69NFdBeuRFTAw",
+    );
+  });
+
+  it("has no playlist for an id that is not a channel id", () => {
+    expect(channelShortsPlaylistId("@squeezie")).toBeNull();
+    expect(channelShortsPlaylistId("UCshort")).toBeNull();
+  });
+});
+
+describe("fetchChannelShortsRss", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("reads the Shorts playlist feed of the channel", async () => {
+    const fetchMock = vi.fn(
+      async (_url: string | URL) => new Response(FEED, { status: 200 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const entries = await fetchChannelShortsRss(CHANNEL_ID);
+    expect(entries?.map((entry) => entry.video.videoId)).toEqual([
+      "short1",
+      "long1",
+    ]);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain(
+      "playlist_id=UUSHWeg2Pkate69NFdBeuRFTAw",
+    );
+  });
+
+  it("tells a channel without Shorts from a failed request", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("", { status: 404 })),
+    );
+    expect(await fetchChannelShortsRss(CHANNEL_ID)).toEqual([]);
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("", { status: 503 })),
+    );
+    expect(await fetchChannelShortsRss(CHANNEL_ID)).toBeNull();
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new Error("network down");
+      }),
+    );
+    expect(await fetchChannelShortsRss(CHANNEL_ID)).toBeNull();
   });
 });

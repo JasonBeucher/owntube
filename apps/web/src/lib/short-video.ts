@@ -19,6 +19,7 @@ function titleHasShortsTag(title: string): boolean {
 
 export function isStrictShortVideo(video: UnifiedVideo): boolean {
   if (video.isLive || video.isUpcoming) return false;
+  if (video.isShort) return true;
   const d = video.durationSeconds;
   if (hasKnownPositiveDuration(d)) {
     return d <= MAX_SHORT_DURATION_SECONDS;

@@ -13,6 +13,7 @@ import {
   buildShortsExclusionSet,
   fetchShortsFeedForViewer,
 } from "@/server/recommendation/shorts-feed";
+import { loadShortSeenVideoIds } from "@/server/recommendation/shorts-seen";
 import { requestOriginFromHeaders } from "@/server/request-origin";
 import type { UnifiedVideo } from "@/server/services/proxy.types";
 import {
@@ -25,8 +26,6 @@ export const metadata: Metadata = { title: "Shorts" };
 
 /** Shorts in the first page, rendered with the page. */
 const FIRST_PAGE = 24;
-/** The server accepts this many ids to leave out. */
-const MAX_EXCLUDED = 200;
 
 /**
  * Builds the first page of shorts with the page, minus what the viewer has
@@ -51,10 +50,14 @@ export default async function ShortsPage({
     ? normalizeTrendingRegionStored(viewer.settings.trendingRegion)
     : "US";
   const overrides = getUserProxyOverrides(db, viewer?.userId ?? null);
-  const excluded = [
-    ...(buildShortsExclusionSet(db, viewer?.userId ?? null) ?? []),
-  ];
-  const excludedSet = new Set(excluded);
+  const excludedSet =
+    buildShortsExclusionSet(db, viewer?.userId ?? null) ?? new Set<string>();
+  // The feed leaves the whole watch history out of every page it returns, so
+  // the client is only told the shorts seen lately: the history of an imported
+  // Takeout is tens of thousands of ids, far too many to ship with the page.
+  const seenShorts = viewer
+    ? [...loadShortSeenVideoIds(db, viewer.userId)]
+    : [];
 
   const playbackFor = (videoId: string) =>
     loadPlayback(
@@ -76,12 +79,7 @@ export default async function ShortsPage({
     const page = await fetchShortsFeedForViewer(
       db,
       viewer?.userId ?? null,
-      {
-        region,
-        limit: FIRST_PAGE,
-        excludeVideoIds:
-          excluded.length > 0 ? excluded.slice(-MAX_EXCLUDED) : undefined,
-      },
+      { region, limit: FIRST_PAGE },
       overrides,
     );
     items = prepareShortsFeedVideos(page.videos, FIRST_PAGE).filter(
@@ -115,7 +113,7 @@ export default async function ShortsPage({
       region={region}
       initialItems={items}
       initialCursor={cursor}
-      initialExcluded={excluded}
+      initialExcluded={seenShorts}
       initialVideoId={requestedId}
       initialPlan={firstPlayback?.result}
       signedIn={viewer !== null}

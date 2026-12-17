@@ -3,7 +3,6 @@ import { shortsSeen as shortsSeenTable, users } from "@/server/db/schema";
 import {
   buildShortsExclusionSet,
   fetchShortsFeedForViewer,
-  parseShortsRecPage,
   shortsContinuationForcesPoolRefresh,
 } from "@/server/recommendation/shorts-feed";
 import * as shortsPool from "@/server/recommendation/shorts-recommendation-pool";
@@ -12,18 +11,7 @@ import * as watchedVideos from "@/server/recommendation/watched-videos";
 import * as proxy from "@/server/services/proxy";
 import { createTestDb } from "@/test/db";
 
-describe("parseShortsRecPage", () => {
-  it("returns null for first page", () => {
-    expect(parseShortsRecPage(undefined)).toBeNull();
-    expect(parseShortsRecPage("piped:search")).toBeNull();
-  });
-
-  it("parses recommendation pagination", () => {
-    expect(parseShortsRecPage("rec:2")).toBe(2);
-    expect(parseShortsRecPage("rec:5")).toBe(5);
-    expect(parseShortsRecPage("rec:refresh")).toBe(1);
-  });
-
+describe("shortsContinuationForcesPoolRefresh", () => {
   it("detects pool refresh continuation", () => {
     expect(shortsContinuationForcesPoolRefresh("rec:refresh")).toBe(true);
     expect(shortsContinuationForcesPoolRefresh("rec:2")).toBe(false);

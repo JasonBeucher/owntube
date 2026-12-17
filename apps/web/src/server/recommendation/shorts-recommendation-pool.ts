@@ -3,6 +3,7 @@ import {
   mergeVideosByIdPreferNewer,
   pickNewestVideoPerChannel,
 } from "@/lib/published-sort-key";
+import { settleWithin } from "@/lib/settle-within";
 import { isStrictShortVideo } from "@/lib/short-video";
 import { shortsSearchQueriesForTaste } from "@/lib/shorts-discovery-queries";
 import type { AppDb } from "@/server/db/client";
@@ -66,6 +67,12 @@ const SHORTS_POOL_CACHE_TTL_MS = 90_000;
  * enough to prefer new content without burying recycled ids.
  */
 const SHORTS_SEEN_SOFT_PENALTY = 0.12;
+/**
+ * How long a pool waits for the related videos of its top shorts. Those are
+ * one upstream read per seed and often bring no Short at all; past the budget
+ * the pool goes without them and the reads only warm the cache for the next.
+ */
+const RELATED_EXPANSION_BUDGET_MS = 500;
 const shortsPoolCache = new Map<string, ShortsPoolCacheEntry>();
 const shortsPoolInFlight = new Map<string, Promise<ShortsPoolCacheEntry>>();
 
@@ -286,23 +293,29 @@ export async function getShortsRecommendations(
       scored.sort((a, b) => b.rawScore - a.rawScore);
     }
 
-    const { scored: expandedScored } =
-      await expandScoredPoolWithRelatedCandidates({
-        db,
-        scored,
-        coldStart,
-        limits: SHORTS_RELATED_LIMITS,
-        overrides: opts.overrides,
-        excludeVideoIds: watchedEver,
-        signals,
-        tasteModel,
-        dislikeModel,
-        maxCh,
-        scoreContext,
-        minScoredForExpansion: 6,
-        filterVideo: isStrictShortVideo,
-      });
-    scored = expandedScored;
+    const expansion = expandScoredPoolWithRelatedCandidates({
+      db,
+      scored,
+      coldStart,
+      limits: SHORTS_RELATED_LIMITS,
+      overrides: opts.overrides,
+      excludeVideoIds: watchedEver,
+      signals,
+      tasteModel,
+      dislikeModel,
+      maxCh,
+      scoreContext,
+      minScoredForExpansion: 6,
+      filterVideo: isStrictShortVideo,
+    }).then(
+      (expanded) => expanded.scored,
+      () => null,
+    );
+    const expandedScored = await settleWithin(
+      expansion,
+      RELATED_EXPANSION_BUDGET_MS,
+    );
+    if (expandedScored) scored = expandedScored;
 
     const filtered = scored.filter((row) => {
       if (row.candidateSource === "shorts_discovery") {

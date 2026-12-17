@@ -27,8 +27,8 @@ const SHORTS_DISCOVERY_FETCH_LIMIT = 36;
 
 const SHORTS_SHELF_MAX_LIMIT = 20;
 
-/** Channel Shorts tab fetches when building the home shelf pool (cold). */
-const SHORTS_SHELF_MAX_CHANNELS = 6;
+/** Channels whose Shorts feed the home shelf pool. */
+const SHORTS_SHELF_MAX_CHANNELS = 24;
 
 const SHORTS_SHELF_DISCOVERY_PAGES = 1;
 
@@ -41,14 +41,6 @@ const MAX_EMPTY_REC_PAGE_SKIPS = 10;
  * re-proposing shorts already seen). Treated like "no continuation" on input.
  */
 const SHORTS_GENERIC_REFRESH_CURSOR = "shorts:refresh";
-
-export function parseShortsRecPage(continuation?: string): number | null {
-  if (!continuation?.startsWith("rec:")) return null;
-  const suffix = continuation.slice("rec:".length);
-  if (suffix === "refresh") return 1;
-  const n = Number.parseInt(suffix, 10);
-  return Number.isFinite(n) && n >= 2 ? n : null;
-}
 
 export function shortsContinuationForcesPoolRefresh(
   continuation?: string,
@@ -458,7 +450,6 @@ export async function fetchShortsFeedForViewer(
   const forcePoolRefresh = shortsContinuationForcesPoolRefresh(
     input.continuation,
   );
-  const recPage = parseShortsRecPage(input.continuation);
   const watchedEver = buildShortsExclusionSet(
     db,
     userId,
@@ -485,12 +476,14 @@ export async function fetchShortsFeedForViewer(
     userId,
     region,
   );
-  const startPage = recPage ?? 1;
   const pageSize = Math.max(limit, SHORTS_PAGE_SIZE);
+  // The pool is rebuilt as shorts are marked seen, so a page number from an
+  // earlier pool would skip shorts never shown. Each request reads the pool
+  // from its start and passes over what the viewer has seen.
   let { personalized, page } = await resolvePersonalizedShortsPage(
     db,
     userId,
-    startPage,
+    1,
     pageSize,
     region,
     overrides,

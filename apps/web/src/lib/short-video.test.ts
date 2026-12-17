@@ -28,6 +28,24 @@ describe("isStrictShortVideo", () => {
     ).toBe(false);
   });
 
+  it("accepts a video its source lists as a Short, whatever its length", () => {
+    expect(
+      isStrictShortVideo({
+        videoId: "s",
+        title: "no tag",
+        isShort: true,
+      } as UnifiedVideo),
+    ).toBe(true);
+    expect(
+      isStrictShortVideo({
+        videoId: "t",
+        title: "two minutes",
+        durationSeconds: 145,
+        isShort: true,
+      } as UnifiedVideo),
+    ).toBe(true);
+  });
+
   it("accepts #shorts in title when duration unknown", () => {
     expect(
       isStrictShortVideo({

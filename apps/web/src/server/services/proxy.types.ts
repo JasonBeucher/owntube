@@ -48,6 +48,11 @@ export const unifiedVideoSchema = z.object({
   isLive: z.boolean().optional(),
   /** Scheduled premiere not started yet (Invidious `isUpcoming`). */
   isUpcoming: z.boolean().optional(),
+  /**
+   * Listed by its source as a Short (a channel's Shorts playlist), whatever
+   * its length: Shorts run up to three minutes and that source has no duration.
+   */
+  isShort: z.boolean().optional(),
   /** Why this row was recommended (personalized feed only). */
   recommendationReason: recommendationReasonSchema.optional(),
 });

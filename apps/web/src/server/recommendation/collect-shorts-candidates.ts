@@ -1,21 +1,29 @@
 import { desc, eq } from "drizzle-orm";
+import { mapWithConcurrency } from "@/lib/map-with-concurrency";
 import { takeNewestVideos } from "@/lib/published-sort-key";
+import { settleWithin } from "@/lib/settle-within";
 import { filterShortsFeedVideos } from "@/lib/short-video";
+import { readChannelMetaByIds } from "@/server/channel-meta/store";
 import type { AppDb } from "@/server/db/client";
 import { subscriptions } from "@/server/db/schema";
+import { latestChannelShorts } from "@/server/recommendation/channel-shorts";
 import { useColdStartBlend } from "@/server/recommendation/coldstart";
 import type { UserSignals } from "@/server/recommendation/signals";
 import {
-  fetchChannelPage,
   fetchShortsFeed,
   type ProxySourceOverrides,
 } from "@/server/services/proxy";
 import type { UnifiedVideo } from "@/server/services/proxy.types";
 
 const MIN_UNIQUE_SHORTS_FOR_HISTORY_POOL = 8;
-const MAX_CHANNEL_SHORTS_FETCHES = 28;
+const MAX_CHANNEL_SHORTS_FETCHES = 60;
 const SHORTS_PER_CHANNEL = 14;
-const CHANNEL_FETCH_CONCURRENCY = 4;
+const CHANNEL_FETCH_CONCURRENCY = 12;
+/**
+ * How long the pool waits for channels never read before. The ones still
+ * loading then fill the cache for the next pool instead of holding the page.
+ */
+const CHANNEL_FETCH_BUDGET_MS = 1_500;
 
 export type ShortsVideoCandidate = { video: UnifiedVideo; source: string };
 
@@ -74,8 +82,32 @@ function orderedChannelsForShorts(
 }
 
 /**
+ * Reads the latest Shorts of each channel, giving up on the slow ones once the
+ * budget is spent: a channel missing here is only missing from this pool.
+ */
+async function channelShortsWithinBudget(
+  db: AppDb,
+  channels: readonly string[],
+): Promise<Map<string, UnifiedVideo[]>> {
+  const loaded = new Map<string, UnifiedVideo[]>();
+  const all = mapWithConcurrency(
+    channels,
+    CHANNEL_FETCH_CONCURRENCY,
+    async (channelId) => {
+      try {
+        loaded.set(channelId, await latestChannelShorts(db, channelId));
+      } catch {
+        // One unreadable feed leaves the other channels in the pool.
+      }
+    },
+  );
+  await settleWithin(all, CHANNEL_FETCH_BUDGET_MS);
+  return new Map(loaded);
+}
+
+/**
  * Shorts from the same channels as home recommendations (history, subs, taste),
- * using each channel's Shorts tab instead of filtering long-form home candidates.
+ * from each channel's own Shorts instead of long-form home candidates.
  */
 export async function collectShortsCandidates(
   db: AppDb,
@@ -86,7 +118,7 @@ export async function collectShortsCandidates(
     signals: UserSignals;
     tasteDiscoveryQueries?: string[];
     blockedChannelIds?: ReadonlySet<string>;
-    /** Caps channel Shorts tab fetches (home shelf uses a small budget). */
+    /** Caps how many channels are read (the home shelf uses a small budget). */
     maxChannels?: number;
   },
 ): Promise<{
@@ -116,51 +148,28 @@ export async function collectShortsCandidates(
     0,
     channelCap,
   );
-  for (let i = 0; i < channels.length; i += CHANNEL_FETCH_CONCURRENCY) {
-    const batch = channels.slice(i, i + CHANNEL_FETCH_CONCURRENCY);
-    const settled = await Promise.allSettled(
-      batch.map(async (channelId) => {
-        if (blockedChannelIds?.has(channelId)) {
-          return {
-            channelId,
-            channelAvatarUrl: undefined,
-            shorts: [] as UnifiedVideo[],
-          };
-        }
-        const ch = await fetchChannelPage(
-          db,
-          { channelId, tab: "shorts" },
-          overrides,
-        );
-        const shorts = filterShortsFeedVideos(
-          takeNewestVideos(ch.videos, SHORTS_PER_CHANNEL, nowSec),
-        );
-        return {
-          channelId,
-          channelAvatarUrl: ch.avatarUrl ?? undefined,
-          shorts,
-        };
-      }),
+  const readable = channels.filter((id) => !blockedChannelIds?.has(id));
+  const shortsByChannel = await channelShortsWithinBudget(db, readable);
+  const avatars = readChannelMetaByIds(db, [...shortsByChannel.keys()]);
+  for (const channelId of readable) {
+    const shorts = takeNewestVideos(
+      shortsByChannel.get(channelId) ?? [],
+      SHORTS_PER_CHANNEL,
+      nowSec,
     );
-    for (const item of settled) {
-      if (item.status !== "fulfilled") continue;
-      const { channelId, channelAvatarUrl, shorts } = item.value;
+    const channelAvatarUrl = avatars.get(channelId)?.avatarUrl ?? undefined;
+    for (const v of shorts) {
+      tagged.push({
+        video: withChannelAvatarFallback(v, channelAvatarUrl),
+        source: `channel_shorts:${channelId}`,
+      });
+    }
+    if (shorts.length > 0) {
+      let hit = 0;
       for (const v of shorts) {
-        tagged.push({
-          video: withChannelAvatarFallback(v, channelAvatarUrl),
-          source: `channel_shorts:${channelId}`,
-        });
+        if (signals.watchedVideoIds.has(v.videoId)) hit += 1;
       }
-      const pageIds = shorts
-        .map((v) => v.videoId)
-        .filter((id) => id.length > 0);
-      if (pageIds.length > 0) {
-        let hit = 0;
-        for (const id of pageIds) {
-          if (signals.watchedVideoIds.has(id)) hit += 1;
-        }
-        recentCoverageByChannel.set(channelId, hit / pageIds.length);
-      }
+      recentCoverageByChannel.set(channelId, hit / shorts.length);
     }
   }
 
