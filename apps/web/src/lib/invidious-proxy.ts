@@ -24,6 +24,15 @@ export function toInvidiousProxyUrl(
   appOrigin: string,
 ): string {
   const u = new URL(absoluteUrl);
+  // The path alone loses which googlevideo host signed the URL. `host` keeps
+  // it: Invidious reads it too, instead of guessing the host from `mn`.
+  if (
+    u.pathname === "/videoplayback" &&
+    u.hostname.toLowerCase().endsWith(".googlevideo.com") &&
+    !u.searchParams.has("host")
+  ) {
+    u.searchParams.set("host", u.hostname.toLowerCase());
+  }
   return new URL(
     `/invidious${u.pathname}${u.search}${u.hash}`,
     appOrigin,

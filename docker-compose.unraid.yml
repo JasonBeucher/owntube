@@ -15,6 +15,7 @@ services:
       INVIDIOUS_BASE_URL: ${INVIDIOUS_BASE_URL:-}
       PIPED_PROXY_BASE_URL: ${PIPED_PROXY_BASE_URL:-}
       APP_BASE_URL: ${APP_BASE_URL:-}
+      GOOGLE_EGRESS_PROXY: ${GOOGLE_EGRESS_PROXY:-}
       UPSTREAM_RATE_LIMIT_MAX_REQUESTS: ${UPSTREAM_RATE_LIMIT_MAX_REQUESTS:-300}
       UPSTREAM_RATE_LIMIT_WINDOW_MS: ${UPSTREAM_RATE_LIMIT_WINDOW_MS:-60000}
       OWNTUBE_DEBUG_RECOMMENDATIONS: ${OWNTUBE_DEBUG_RECOMMENDATIONS:-}
@@ -68,3 +69,40 @@ services:
         pnpm warm:cache || true;
         sleep $${OWNTUBE_WARM_INTERVAL_SEC:-1200};
       done'
+
+  # Optional (COMPOSE_PROFILES=google-egress): reads video files over the
+  # LAN's IPv6 when Google maps this server's IPv4 to far-away caches. Needs
+  # Docker's macvlan network on the LAN (br0 on Unraid), a free LAN address,
+  # and GOOGLE_EGRESS_PROXY=http://google-egress:8889 for the app.
+  google-egress:
+    container_name: owntube-google-egress
+    profiles: ["google-egress"]
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-Europe/Paris}
+    networks:
+      default:
+      lan:
+        ipv4_address: ${GOOGLE_EGRESS_LAN_IP:-192.168.1.199}
+    # Docker's LAN network is IPv4 only; the router's announcements give the
+    # container its IPv6 address, kept stable rather than rotated.
+    sysctls:
+      net.ipv6.conf.all.disable_ipv6: "0"
+      net.ipv6.conf.default.disable_ipv6: "0"
+      net.ipv6.conf.all.use_tempaddr: "0"
+      net.ipv6.conf.default.use_tempaddr: "0"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8889/healthz').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    command: ["pnpm", "exec", "tsx", "scripts/google-egress.ts"]
+
+networks:
+  lan:
+    name: ${GOOGLE_EGRESS_LAN_NETWORK:-br0}
+    external: true

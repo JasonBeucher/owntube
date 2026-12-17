@@ -7,6 +7,7 @@ import {
   rewriteM3u8AllProxies,
   rewriteM3u8ForOwnTubeProxy,
   shouldUseInvidiousProxyForUrl,
+  toInvidiousProxyUrl,
   toProxiedOrDirectPlayback,
 } from "@/lib/invidious-proxy";
 import type { VideoDetail } from "@/server/services/proxy.types";
@@ -160,5 +161,46 @@ http://127.0.0.1:3001/api/v1/segment/abc`;
         "http://127.0.0.1:3001",
       ),
     ).toContain("http://192.168.1.14:3000/invidious/api/v1/segment/abc");
+  });
+});
+
+describe("toInvidiousProxyUrl", () => {
+  const origin = "http://localhost:3000";
+
+  it("keeps the googlevideo host of a file in the query", () => {
+    expect(
+      toInvidiousProxyUrl(
+        "https://RR2---sn-ajab55-5c.googlevideo.com/videoplayback?expire=1&itag=137",
+        origin,
+      ),
+    ).toBe(
+      "http://localhost:3000/invidious/videoplayback?expire=1&itag=137&host=rr2---sn-ajab55-5c.googlevideo.com",
+    );
+  });
+
+  it("leaves a host already in the query alone", () => {
+    expect(
+      toInvidiousProxyUrl(
+        "https://rr2---sn-a.googlevideo.com/videoplayback?itag=137&host=rr5---sn-b.googlevideo.com",
+        origin,
+      ),
+    ).toBe(
+      "http://localhost:3000/invidious/videoplayback?itag=137&host=rr5---sn-b.googlevideo.com",
+    );
+  });
+
+  it("adds no host to what is not a googlevideo file", () => {
+    expect(
+      toInvidiousProxyUrl(
+        "http://192.168.1.11:3210/videoplayback?itag=137",
+        origin,
+      ),
+    ).toBe("http://localhost:3000/invidious/videoplayback?itag=137");
+    expect(
+      toInvidiousProxyUrl(
+        "https://rr2---sn-a.googlevideo.com/videoplayback/id/x/itag/96/seg.ts",
+        origin,
+      ),
+    ).toBe("http://localhost:3000/invidious/videoplayback/id/x/itag/96/seg.ts");
   });
 });

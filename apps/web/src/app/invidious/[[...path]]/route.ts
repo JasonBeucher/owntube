@@ -4,6 +4,10 @@ import {
   rewriteM3u8AllProxies,
 } from "@/lib/invidious-proxy";
 import { normalizeUpstreamBaseUrl } from "@/lib/upstream-base-url";
+import {
+  googlevideoUrlFromVideoplaybackQuery,
+  openGooglevideoStream,
+} from "@/server/services/googlevideo-stream";
 
 function invidiousUpstreamBase(): string {
   return normalizeUpstreamBaseUrl(process.env.INVIDIOUS_BASE_URL);
@@ -107,6 +111,41 @@ export async function GET(
   if (range) forwardHeaders.range = range;
   const accept = request.headers.get("accept");
   if (accept) forwardHeaders.accept = accept;
+
+  // A ranged read of a file goes straight to its googlevideo host over a
+  // connection kept open; Invidious stays the fallback when that is refused.
+  const googlevideoFile =
+    subpath === "videoplayback" && range
+      ? googlevideoUrlFromVideoplaybackQuery(upstreamSearch)
+      : null;
+  if (googlevideoFile && range) {
+    const direct = await openGooglevideoStream(
+      googlevideoFile,
+      { range, accept },
+      request.signal,
+    );
+    if (direct) {
+      return new Response(direct.body, {
+        status: direct.status,
+        headers: {
+          "content-type": direct.contentType,
+          "cache-control": "public, max-age=60",
+          ...(direct.acceptRanges
+            ? { "accept-ranges": direct.acceptRanges }
+            : {}),
+          ...(direct.contentRange
+            ? { "content-range": direct.contentRange }
+            : {}),
+          ...(direct.contentLength
+            ? { "content-length": direct.contentLength }
+            : {}),
+        },
+      });
+    }
+    if (request.signal.aborted) {
+      return new Response(null, { status: 499 });
+    }
+  }
 
   let r: Response;
   try {
