@@ -114,6 +114,14 @@ export const videoStoryboardSchema = z.object({
 
 export type VideoStoryboard = z.infer<typeof videoStoryboardSchema>;
 
+/** Inclusive byte positions inside a media file. */
+export const byteRangeSchema = z.object({
+  start: z.number().int().nonnegative(),
+  end: z.number().int().nonnegative(),
+});
+
+export type ByteRange = z.infer<typeof byteRangeSchema>;
+
 export const streamSourceSchema = z.object({
   url: z.string().url(),
   mimeType: z.string().optional(),
@@ -124,6 +132,14 @@ export const streamSourceSchema = z.object({
   fps: z.number().positive().optional(),
   /** Video height in pixels when upstream provides it (0 = no video plane). */
   height: z.number().finite().nonnegative().optional(),
+  /** Video width in pixels when upstream provides it. */
+  width: z.number().finite().positive().optional(),
+  /**
+   * Where a fragmented file keeps its header and its fragment index (`sidx`),
+   * when upstream tells: enough to play it as HLS without reading it first.
+   */
+  initRange: byteRangeSchema.optional(),
+  indexRange: byteRangeSchema.optional(),
   /** BCP-47 / YouTube audio track id prefix when provided by upstream. */
   language: z.string().optional(),
   /** Invidious `audioTrack.displayName` when present. */

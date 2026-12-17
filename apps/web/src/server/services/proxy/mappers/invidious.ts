@@ -19,6 +19,7 @@ import {
   toUnixText,
 } from "@/server/services/proxy/normalize";
 import {
+  type ByteRange,
   type UnifiedChannel,
   type UnifiedVideo,
   unifiedVideoSchema,
@@ -193,7 +194,34 @@ type InvidiousStream = {
   bitrate?: number;
   fps?: number;
   height?: number;
+  width?: number;
+  initRange?: ByteRange;
+  indexRange?: ByteRange;
 };
+
+/** Invidious writes a range as `"740-1119"`. */
+function readByteRange(value: unknown): ByteRange | undefined {
+  const match = typeof value === "string" ? /^(\d+)-(\d+)$/.exec(value) : null;
+  if (!match) return undefined;
+  const start = Number(match[1]);
+  const end = Number(match[2]);
+  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end)) {
+    return undefined;
+  }
+  return end >= start ? { start, end } : undefined;
+}
+
+/** The width of `size: "720x1280"`. */
+function readStreamWidthPx(
+  stream: Record<string, unknown>,
+): number | undefined {
+  const match =
+    typeof stream.size === "string"
+      ? /^(\d+)\s*[x×]\s*\d+$/i.exec(stream.size.trim())
+      : null;
+  const width = match ? Number(match[1]) : Number.NaN;
+  return width > 0 ? width : undefined;
+}
 
 function mapInvidiousStreamItem(
   item: unknown,
@@ -218,7 +246,18 @@ function mapInvidiousStreamItem(
   ]);
   const fps = readPositiveNumberField(stream, ["fps", "frameRate"]);
   const height = readStreamHeightPx(stream);
-  return { url, mimeType: type, quality, videoOnly, bitrate, fps, height };
+  return {
+    url,
+    mimeType: type,
+    quality,
+    videoOnly,
+    bitrate,
+    fps,
+    height,
+    width: readStreamWidthPx(stream),
+    initRange: readByteRange(stream.init),
+    indexRange: readByteRange(stream.index),
+  };
 }
 
 export function mapInvidiousVideo(
@@ -247,6 +286,8 @@ export function mapInvidiousVideo(
     fps?: number;
     language?: string;
     audioTrackDisplayName?: string;
+    initRange?: ByteRange;
+    indexRange?: ByteRange;
   }[] = [];
   for (const item of adaptiveFormats) {
     if (!item || typeof item !== "object") continue;
@@ -264,6 +305,8 @@ export function mapInvidiousVideo(
           fps: m.fps,
           language: meta.language,
           audioTrackDisplayName: meta.displayName,
+          initRange: m.initRange,
+          indexRange: m.indexRange,
         });
       }
     } else {

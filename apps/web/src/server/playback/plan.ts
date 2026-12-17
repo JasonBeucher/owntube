@@ -5,6 +5,11 @@ import {
   variantIndexForDefaultQuality,
 } from "@/lib/default-playback-quality";
 import {
+  fileHlsMasterUrl,
+  fileHlsPlaylists,
+  fileHlsSources,
+} from "@/lib/file-hls";
+import {
   toProxiedOrDirectPlayback,
   toProxiedOrDirectPoster,
 } from "@/lib/invidious-proxy";
@@ -128,6 +133,7 @@ export function buildPlaybackPlan(
       detail,
     ) ?? null;
   const isLive = detail.isLive === true;
+  const preferredHeight = heightForDefaultQuality(context.defaultQuality);
 
   let candidates: SourceCandidate[];
   let preferredCandidateId: string | undefined;
@@ -144,8 +150,17 @@ export function buildPlaybackPlan(
     const progressive = found.variants.map((variant, index) =>
       progressiveCandidate(variant, index, route),
     );
-    const hls: SourceCandidate[] = found.hlsUrl
-      ? [{ id: "hls", kind: "hls", src: route(found.hlsUrl) }]
+    // Without a manifest from upstream, the app writes one over the files.
+    const fileHls = found.hlsUrl
+      ? null
+      : fileHlsSources(detail, preferredHeight);
+    const hlsSrc = found.hlsUrl
+      ? route(found.hlsUrl)
+      : fileHls && fileHlsPlaylists(fileHls, route, context.appOrigin)
+        ? fileHlsMasterUrl(detail.videoId, preferredHeight, context.appOrigin)
+        : null;
+    const hls: SourceCandidate[] = hlsSrc
+      ? [{ id: "hls", kind: "hls", src: hlsSrc }]
       : [];
     candidates =
       found.preferred === "hls"
@@ -187,7 +202,7 @@ export function buildPlaybackPlan(
       upstream: detail.sourceUsed,
       candidates,
       preferredCandidateId,
-      preferredHeight: heightForDefaultQuality(context.defaultQuality),
+      preferredHeight,
       resume: isRegularVideo ? context.resume : null,
       sponsorBlock:
         isRegularVideo && context.sponsorBlock?.enabled

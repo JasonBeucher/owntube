@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildPlaybackPlan, type PlanContext } from "@/server/playback/plan";
 import type { PlaybackPlan } from "@/server/playback/plan.types";
 import type { VideoDetail } from "@/server/services/proxy.types";
@@ -206,5 +206,126 @@ describe("buildPlaybackPlan", () => {
         preview,
       ).status,
     ).toBe("unsupported");
+  });
+});
+
+describe("buildPlaybackPlan, HLS written over the files", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  const ranges = {
+    initRange: { start: 0, end: 739 },
+    indexRange: { start: 740, end: 1119 },
+  };
+  const file = (itag: number) =>
+    `https://rr1---sn-a.googlevideo.com/videoplayback?itag=${itag}`;
+  const fragmented = (over: Partial<VideoDetail> = {}) =>
+    detail({
+      videoSources: [
+        {
+          url: file(137),
+          quality: "1080p",
+          mimeType: 'video/mp4; codecs="avc1.640028"',
+          videoOnly: true,
+          bitrate: 3_900_000,
+          ...ranges,
+        },
+        {
+          url: file(136),
+          quality: "720p",
+          mimeType: 'video/mp4; codecs="avc1.4D401F"',
+          videoOnly: true,
+          bitrate: 1_900_000,
+          ...ranges,
+        },
+      ],
+      audioSources: [
+        {
+          url: file(140),
+          mimeType: 'audio/mp4; codecs="mp4a.40.2"',
+          bitrate: 130_000,
+          ...ranges,
+        },
+      ],
+      ...over,
+    });
+  const served: PlanContext = {
+    ...context,
+    appOrigin: "https://tube.example",
+    requestHost: "tube.example",
+  };
+
+  it("adds it as a fallback after the progressive rungs", () => {
+    vi.stubEnv("INVIDIOUS_BASE_URL", "http://192.168.1.11:3210");
+    const plan = okPlan(buildPlaybackPlan(fragmented(), served));
+    expect(plan.candidates.map((candidate) => candidate.kind)).toEqual([
+      "split",
+      "split",
+      "hls",
+    ]);
+    expect(plan.candidates.at(-1)).toEqual({
+      id: "hls",
+      kind: "hls",
+      src: "https://tube.example/file-hls?v=abcdefghijk&max=1080",
+    });
+    expect(plan.preferredCandidateId).toBe("split-0");
+  });
+
+  it("offers it for Shorts too, up to the viewer's height", () => {
+    vi.stubEnv("INVIDIOUS_BASE_URL", "http://192.168.1.11:3210");
+    const plan = okPlan(
+      buildPlaybackPlan(fragmented(), {
+        ...served,
+        purpose: "short",
+        defaultQuality: "720p",
+      }),
+    );
+    expect(plan.candidates.at(-1)).toMatchObject({
+      kind: "hls",
+      src: "https://tube.example/file-hls?v=abcdefghijk&max=720",
+    });
+  });
+
+  it("leaves upstream's own manifest alone", () => {
+    vi.stubEnv("INVIDIOUS_BASE_URL", "http://192.168.1.11:3210");
+    const plan = okPlan(
+      buildPlaybackPlan(
+        fragmented({ hlsUrl: "https://h.example/master.m3u8" }),
+        served,
+      ),
+    );
+    const hls = plan.candidates.filter((candidate) => candidate.kind === "hls");
+    expect(hls).toHaveLength(1);
+    expect(hls[0]?.src).not.toContain("/file-hls");
+  });
+
+  it("adds none when the files are not read through the app", () => {
+    vi.stubEnv("INVIDIOUS_BASE_URL", "");
+    const plan = okPlan(buildPlaybackPlan(fragmented(), served));
+    expect(plan.candidates.map((candidate) => candidate.kind)).toEqual([
+      "split",
+      "split",
+    ]);
+  });
+
+  it("adds none when upstream does not tell where the fragments are", () => {
+    vi.stubEnv("INVIDIOUS_BASE_URL", "http://192.168.1.11:3210");
+    const plain = fragmented();
+    const plan = okPlan(
+      buildPlaybackPlan(
+        {
+          ...plain,
+          videoSources: plain.videoSources.map((source) => ({
+            ...source,
+            indexRange: undefined,
+          })),
+        },
+        served,
+      ),
+    );
+    expect(plan.candidates.some((candidate) => candidate.kind === "hls")).toBe(
+      false,
+    );
   });
 });

@@ -304,6 +304,14 @@ function dedupeAudioOptionsByLanguage(
   return { audioOptions, defaultAudioUrl, defaultAudioIndex };
 }
 
+/** The track to play first among these: the original language when known. */
+export function defaultAudioSource(
+  audios: ReadonlyArray<VideoStreamSource>,
+): VideoStreamSource | null {
+  const { defaultAudioUrl } = dedupeAudioOptionsByLanguage(audios);
+  return audios.find((audio) => audio.url === defaultAudioUrl) ?? null;
+}
+
 /** One split row per video-only stream (same audio menu on each). */
 function buildAllSplitVariants(
   detail: VideoDetail,

@@ -1,8 +1,10 @@
 import { DEFAULT_PLAYBACK_QUALITY } from "@/lib/default-playback-quality";
+import { FILE_HLS_PATH } from "@/lib/file-hls";
 import { sponsorBlockPrefsFromAppSettings } from "@/lib/sponsorblock-prefs";
 import type { AppDb } from "@/server/db/client";
 import { UpstreamAgeRestrictedError } from "@/server/errors/upstream-age-restricted";
 import { UpstreamLiveUpcomingError } from "@/server/errors/upstream-live-upcoming";
+import { prepareFileHls } from "@/server/playback/file-hls";
 import { buildPlaybackPlan } from "@/server/playback/plan";
 import type {
   PlaybackPlanResult,
@@ -102,16 +104,25 @@ export async function loadPlayback(
         ) ?? null)
       : null;
 
-  return {
-    detail,
-    result: buildPlaybackPlan(detail, {
-      purpose: request.purpose,
-      appOrigin: origin.appOrigin,
-      requestHost: origin.requestHost,
-      defaultQuality:
-        settings?.defaultPlaybackQuality ?? DEFAULT_PLAYBACK_QUALITY,
-      sponsorBlock: sponsorBlockPrefsFromAppSettings(settings ?? {}),
-      resume,
-    }),
-  };
+  const result = buildPlaybackPlan(detail, {
+    purpose: request.purpose,
+    appOrigin: origin.appOrigin,
+    requestHost: origin.requestHost,
+    defaultQuality:
+      settings?.defaultPlaybackQuality ?? DEFAULT_PLAYBACK_QUALITY,
+    sponsorBlock: sponsorBlockPrefsFromAppSettings(settings ?? {}),
+    resume,
+  });
+  // A plan offering the app's own HLS is about to be played: its playlists
+  // are written now rather than when the player asks.
+  if (
+    result.status === "ok" &&
+    result.plan.candidates.some(
+      (candidate) =>
+        candidate.kind === "hls" && candidate.src.includes(`${FILE_HLS_PATH}?`),
+    )
+  ) {
+    prepareFileHls(detail, result.plan.preferredHeight, origin);
+  }
+  return { detail, result };
 }
